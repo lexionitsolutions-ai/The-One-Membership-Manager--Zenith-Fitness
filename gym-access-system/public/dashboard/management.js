@@ -149,7 +149,7 @@ function renderMonthlyTarget(d){
   const t=d.monthlyTarget;if(!t)return '';
   const month=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(t.month+'-01T12:00:00+05:30'));
   const progress=(value,goal,label)=>`<progress max="${goal}" value="${Math.min(goal,Math.max(0,value))}" aria-label="${label}"></progress>`;
-  return `<section class="monthly-target" aria-labelledby="monthlyTargetTitle"><div class="target-heading"><h2 id="monthlyTargetTitle">Monthly Target</h2><span>${escapeHtml(month)}</span></div><p class="target-goal">Sales remaining <strong data-target-headline="sales">${rupees(t.salesRemaining)}</strong></p><div class="target-counts"><span><strong data-target-headline="renewals">${fmt(t.renewalsRemaining)}</strong> Renewals remaining</span><span><strong data-target-headline="admissions">${fmt(t.admissionsRemaining)}</strong> New Admissions remaining</span></div><div class="target-remaining-grid"><article class="target-sales"><span>Sales remaining</span><strong data-target="sales">${rupees(t.salesRemaining)}</strong>${progress(t.salesAchieved,t.salesGoal,'Sales target progress')}<small>${rupees(t.salesAchieved)} sold${t.salesRemaining===0?' · Target achieved':''}</small></article><article><span>Renewals remaining</span><strong data-target="renewals">${fmt(t.renewalsRemaining)}</strong>${progress(t.renewalsAchieved,t.renewalsGoal,'Renewal target progress')}<small>${fmt(t.renewalsAchieved)} completed${t.renewalsRemaining===0?' · Target achieved':''}</small></article><article><span>New admissions remaining</span><strong data-target="admissions">${fmt(t.admissionsRemaining)}</strong>${progress(t.admissionsAchieved,t.admissionsGoal,'New admission target progress')}<small>${fmt(t.admissionsAchieved)} completed${t.admissionsRemaining===0?' · Target achieved':''}</small></article></div><p class="target-note">Monthly goal: ${rupees(t.salesGoal)} · ${fmt(t.renewalsGoal)} renewals · ${fmt(t.admissionsGoal)} new admissions<br>Sales use confirmed package values after discount · Resets on the 1st</p></section>`;
+  return `<section class="monthly-target" aria-labelledby="monthlyTargetTitle"><div class="target-heading"><h2 id="monthlyTargetTitle">Monthly Target</h2><span>${escapeHtml(month)}</span></div><p class="target-goal">Sales remaining <strong data-target-headline="sales">${rupees(t.salesRemaining)}</strong></p><div class="target-counts"><span><strong data-target-headline="renewals">${fmt(t.renewalsRemaining)}</strong> Renewals remaining</span><span><strong data-target-headline="admissions">${fmt(t.admissionsRemaining)}</strong> New Admissions remaining</span><span><strong data-target-headline="pt">${fmt(t.ptRemaining)}</strong> PT sales remaining</span></div><div class="target-remaining-grid"><article class="target-sales"><span>Sales remaining</span><strong data-target="sales">${rupees(t.salesRemaining)}</strong>${progress(t.salesAchieved,t.salesGoal,'Sales target progress')}<small>${rupees(t.salesAchieved)} sold${t.salesRemaining===0?' · Target achieved':''}</small></article><article><span>Renewals remaining</span><strong data-target="renewals">${fmt(t.renewalsRemaining)}</strong>${progress(t.renewalsAchieved,t.renewalsGoal,'Renewal target progress')}<small>${fmt(t.renewalsAchieved)} completed${t.renewalsRemaining===0?' · Target achieved':''}</small></article><article><span>New admissions remaining</span><strong data-target="admissions">${fmt(t.admissionsRemaining)}</strong>${progress(t.admissionsAchieved,t.admissionsGoal,'New admission target progress')}<small>${fmt(t.admissionsAchieved)} completed${t.admissionsRemaining===0?' · Target achieved':''}</small></article><article><span>PT sales remaining</span><strong data-target="pt">${fmt(t.ptRemaining)}</strong>${progress(t.ptAchieved,t.ptGoal,'PT sales target progress')}<small>${fmt(t.ptAchieved)} completed${t.ptRemaining===0?' · Target achieved':''}</small></article></div><p class="target-note">Monthly goal: ${rupees(t.salesGoal)} · ${fmt(t.renewalsGoal)} renewals · ${fmt(t.admissionsGoal)} new admissions · ${fmt(t.ptGoal)} PT sales<br>Sales include gym and PT package values after discount · Resets on the 1st</p></section>`;
 }
 function renderSimpleOverview(d){
   const m=d.metrics;
@@ -242,7 +242,33 @@ async function saveManagementEntry(event){event.preventDefault();if(state.previe
   try{await api(endpoint,{method,body:JSON.stringify(values)});$('#entryDialog').close();toast('Saved to Supabase.');await loadDashboard();}catch(error){$('#entryError').textContent=error.message;}finally{$('#saveEntry').disabled=false;}
 }
 async function changeRecord(endpoint,method,body){if(state.data?.source?.readOnly){toast('Complete Supabase setup before changing records.');return;}if(state.preview){toast('Design preview: changes are not saved.');return;}try{await api(endpoint,{method,body:JSON.stringify(body||{})});toast('Record updated.');await loadDashboard();}catch(e){toast(e.message);}}
-function exportManagementReport(){if(state.role==='receptionist'){toast('Report export is not available for reception.');return;}const rows=managementRows(state.page).map(row=>{if(['admissions','renewals','renewed'].includes(state.page)){const wa=membershipWhatsApp(row,state.page);return {...row,whatsapp_message:wa.message,whatsapp_url:wa.url||''};}return row;});if(!rows.length){toast('No matching records to export.');return;}const scalarRows=rows.map(r=>Object.fromEntries(Object.entries(r).filter(([k,v])=>(v===null||typeof v!=='object')&&k!=='user_id')));const headers=[...new Set(scalarRows.flatMap(r=>Object.keys(r)))];const cell=v=>`"${String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')}"`;const csv='\uFEFF'+[headers.map(cell).join(','),...scalarRows.map(r=>headers.map(h=>cell(r[h])).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`zenith-${state.preview?'sample-':''}${state.page}-${state.data.today}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast(`${rows.length} matching records exported.`);}
+function exportManagementReport(){
+  if(state.role==='receptionist'){toast('Report export is not available for reception.');return;}
+  const rows=managementRows(state.page).map(row=>{
+    if(state.page==='renewals')return {
+      ID:row.admission_id||'',
+      Name:row.member_name||'',
+      'Renewal Date':simpleDate(row.end_date),
+      Package:packageOptions.find(p=>p.id===row.package_group)?.name||row.plan_name||'Customize Packages',
+    };
+    if(['admissions','renewed'].includes(state.page)){
+      const wa=membershipWhatsApp(row,state.page);
+      return {...row,whatsapp_message:wa.message,whatsapp_url:wa.url||''};
+    }
+    return row;
+  });
+  if(!rows.length){toast('No matching records to export.');return;}
+  const scalarRows=rows.map(r=>Object.fromEntries(Object.entries(r).filter(([k,v])=>(v===null||typeof v!=='object')&&k!=='user_id')));
+  const headers=[...new Set(scalarRows.flatMap(r=>Object.keys(r)))];
+  const cell=v=>`"${String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')}"`;
+  const csv='\uFEFF'+[headers.map(cell).join(','),...scalarRows.map(r=>headers.map(h=>cell(r[h])).join(','))].join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;
+  const period=state.page==='renewals'?(filtersForPage().renewalMonth??state.data.today.slice(0,7))||'all-months':state.data.today;
+  a.download=`zenith-${state.preview?'sample-':''}${state.page}-${period}.csv`;
+  a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast(`${rows.length} matching records exported.`);
+}
 
 document.addEventListener('change',event=>{const key=event.target.dataset?.filter;if(key){filtersForPage()[key]=event.target.value;renderPage();}});
 document.addEventListener('click',event=>{

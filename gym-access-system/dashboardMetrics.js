@@ -73,8 +73,13 @@ function buildDashboard(data, { role, days = 30, now = new Date(), from, to,para
     const targetPeriods=gymPeriods.filter(m=>m.status==='confirmed'&&['admission','renewal'].includes(m.kind)&&(m.purchased_at?dateKey(m.purchased_at):m.start_date)>=targetMonth+'-01'&&(m.purchased_at?new Date(m.purchased_at)<=now:m.start_date<=today));
     const targetAdmissions=targetPeriods.filter(m=>m.kind==='admission').length;
     const targetRenewals=targetPeriods.filter(m=>m.kind==='renewal').length;
-    const targetSales=Math.round(targetPeriods.reduce((sum,m)=>sum+Number(m.final_amount??m.historical_charge??0),0)*100)/100;
-    result.monthlyTarget={month:targetMonth,asOf:today,salesGoal:500000,renewalsGoal:60,admissionsGoal:80,salesAchieved:targetSales,renewalsAchieved:targetRenewals,admissionsAchieved:targetAdmissions,salesRemaining:Math.max(0,500000-targetSales),renewalsRemaining:Math.max(0,60-targetRenewals),admissionsRemaining:Math.max(0,80-targetAdmissions)};
+    const inTargetMonth=value=>value&&dateKey(value).slice(0,7)===targetMonth&&new Date(value)<=now;
+    const targetPTContracts=ptContracts.filter(c=>c.status!=='cancelled'&&inTargetMonth(c.created_at||c.start_date&&c.start_date+'T00:00:00+05:30'));
+    const targetLegacyPT=memberships.filter(m=>ptMemberIds.has(m.member_id)&&m.status==='confirmed'&&['admission','renewal'].includes(m.kind)&&inTargetMonth(m.purchased_at||m.start_date&&m.start_date+'T00:00:00+05:30'));
+    const targetPT=targetPTContracts.length+targetLegacyPT.length;
+    const targetPTSales=targetPTContracts.reduce((sum,c)=>sum+Number(c.total_amount||0),0)+targetLegacyPT.reduce((sum,m)=>sum+Number(m.final_amount??m.historical_charge??0),0);
+    const targetSales=Math.round((targetPeriods.reduce((sum,m)=>sum+Number(m.final_amount??m.historical_charge??0),0)+targetPTSales)*100)/100;
+    result.monthlyTarget={month:targetMonth,asOf:today,salesGoal:500000,renewalsGoal:60,admissionsGoal:80,ptGoal:10,ptAchieved:targetPT,ptRemaining:Math.max(0,10-targetPT),salesAchieved:targetSales,renewalsAchieved:targetRenewals,admissionsAchieved:targetAdmissions,salesRemaining:Math.max(0,500000-targetSales),renewalsRemaining:Math.max(0,60-targetRenewals),admissionsRemaining:Math.max(0,80-targetAdmissions)};
     result.weeklyAttendance=buildAttendanceReport(data,now);
     const legacyPT=memberships.filter(m=>ptMemberIds.has(m.member_id)).map(m=>({...enrich(m),...periodAmounts(m),total_amount:m.final_amount??m.historical_charge,plan_name:(data.plans||[]).find(p=>p.id===m.plan_id)?.name||'Historical PT',trainer_name:'Not recorded',package:'legacy',legacy_membership:true,...(m.status==='cancelled'?{outstanding:0}:{})}));
     result.personalTraining=[...ptBalances.map(enrich),...legacyPT];

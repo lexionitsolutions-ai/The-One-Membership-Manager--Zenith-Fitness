@@ -73,7 +73,7 @@ function renderParametersPage(d){
 function parameterDraft(){return {status:$('#parameterStatus').value,period:$('#parameterPeriod').value,from:$('#parameterFrom').value,to:$('#parameterTo').value};}
 document.addEventListener('change',event=>{if(['parameterStatus','parameterPeriod','parameterFrom','parameterTo'].includes(event.target.id)){state.parametersDraft=parameterDraft();if(event.target.id==='parameterPeriod')renderPage();}});
 document.addEventListener('click',async event=>{
- if(event.target.closest('[data-reset-parameters]')){state.parameterFilters={status:'all',period:'all'};state.parametersDraft=null;await loadDashboard();return;}
+ if(event.target.closest('[data-reset-parameters]')){state.parameterFilters={status:'all',period:'all'};state.parametersDraft=null;await loadDashboard({background:true});return;}
  if(!event.target.closest('[data-apply-parameters]'))return;
  const f=parameterDraft(),today=state.data.today;
  if(f.period!=='all'){
@@ -82,7 +82,7 @@ document.addEventListener('click',async event=>{
   if(f.period==='year'){f.from=today.slice(0,4)+'-01-01';f.to=today;}
   if(!f.from||!f.to||f.from>f.to||f.to>today){toast('Choose valid dates ending today or earlier.');return;}
  }
- state.parameterFilters=f;state.parametersDraft={...f};await loadDashboard();
+ state.parameterFilters=f;state.parametersDraft={...f};await loadDashboard({background:true});
 });
 function renderParameterCharts(d,standalone=false){
  const p=d.memberParameters;if(!p)return '';
@@ -293,13 +293,13 @@ document.addEventListener('click',event=>{
   if(target.hasAttribute('data-apply-range')){
     const from=$('#overviewFrom').value,to=$('#overviewTo').value;
     if(!from||!to||from>to||to>state.data.today){toast('Choose valid dates, ending today or earlier.');return;}
-    state.overviewRange={from,to};loadDashboard();
+    state.overviewRange={from,to};loadDashboard({background:true});
   }
   if(target.dataset.quickRange){
     const to=state.data.today;let from=to;
     if(target.dataset.quickRange==='month')from=to.slice(0,7)+'-01';
     if(target.dataset.quickRange==='week'){const d=new Date(to+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));from=d.toISOString().slice(0,10);}
-    state.overviewRange={from,to};loadDashboard();
+    state.overviewRange={from,to};loadDashboard({background:true});
   }
 });
 async function importRealSnapshot(button){

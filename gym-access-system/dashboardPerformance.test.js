@@ -23,11 +23,13 @@ test('operational pages load only their own tables and retain role checks',async
   const membership=['members','memberships','payments','membership_plans','pending_case_removals','whatsapp_templates'];
   for(const currentRole of ['admin','receptionist']){
    role=currentRole;
-   for(const [page,tables] of Object.entries({admissions:membership,renewals:membership,renewed:membership,enquiries:['enquiries'],pt:[...membership,'pt_contracts','pt_payments','pt_trainers']})){
+   for(const [page,tables] of Object.entries({admissions:membership,renewals:membership,renewed:membership,enquiries:['enquiries','whatsapp_templates'],pt:[...membership,'pt_contracts','pt_payments','pt_trainers'],pending:[...membership,'pt_contracts','pt_payments','pt_trainers'],members:membership,review:[...membership,'member_reviews','member_review_history'],leads:[...membership,'member_reviews','member_review_history','enquiries'],finance:[...membership,'pt_contracts','pt_payments','pt_trainers','historical_receipts'],sales:[...membership,'pt_contracts','pt_payments','pt_trainers','historical_receipts','expenses'],expenses:['expenses'],messages:['whatsapp_templates'],operations:currentRole==='admin'?['sync_jobs','audit_logs']:[],parameters:currentRole==='admin'?['members','memberships','member_private_details']:['members','memberships']})){
     calls.length=0;
     const response=await fetch(base+'/dashboard?page='+page,{headers});assert.equal(response.status,200,page);
     const result=await response.json();assert.equal(result.role,role);
-    assert.deepEqual(calls.filter(p=>p!=='/rest/v1/staff').sort(),tables.map(t=>'/rest/v1/'+t).sort(),page);
+    assert.deepEqual(calls.slice(1).sort(),tables.map(t=>'/rest/v1/'+t).sort(),page);
+    assert.ok(!calls.includes('/rest/v1/attendance'),page+' must not wait for attendance');
+    if(page==='pt'||page==='pending')for(const alias of ['admissions','renewals','renewed','members','pending','pt'])assert.ok(result.loadedPages.includes(alias),alias);
     if(role==='receptionist')for(const key of ['payments','allPayments','staff','auditLogs'])assert.equal(result[key],undefined);
    }
   }

@@ -135,34 +135,71 @@ function renderPage() {
   if(source?.type==='supabase'&&state.data.canImport){$('#sourceBanner').hidden=false;$('#sourceBanner').innerHTML='<strong>Existing membership history has not been imported yet.</strong><p>New entries save directly to Supabase. Import the prepared membership snapshot to include your older members and balances.</p><button class="button dark" data-import-snapshot>Import real data into Supabase</button>';}
   $('#exportButton').disabled=state.role==='receptionist';$('#exportButton').hidden=state.role==='receptionist';
 }
-const pageCache=new Map();
+const pageCache=new Map(),pendingLoads=new Map();
+let cacheVersion=0,requestSequence=0,preloadScheduledFor=-1;
+function dashboardCacheKey(page,days=state.days){
+  const range=page==='overview'?JSON.stringify(state.overviewRange):page==='parameters'?parametersQuery():'';
+  return page+':'+days+':'+range;
+}
+function invalidateDashboardCache(){cacheVersion++;pageCache.clear();pendingLoads.clear();preloadScheduledFor=-1;}
+function rememberDashboard(data,page,days,version,sequence,requestKey){
+  if(version!==cacheVersion)return;
+  const pages=Array.isArray(data.loadedPages)?data.loadedPages:[page];
+  for(const target of new Set([page,...pages])){
+    if(['overview','parameters','attendance'].includes(target)&&target!==page&&data.role!=='trainer')continue;
+    const key=target===page?requestKey:dashboardCacheKey(target,days),previous=pageCache.get(key);
+    if(!previous||previous.sequence<=sequence)pageCache.set(key,{data,loadedAt:Date.now(),sequence});
+  }
+}
+function requestDashboard(page,days,version){
+  const key=dashboardCacheKey(page,days);
+  if(pendingLoads.has(key))return pendingLoads.get(key);
+  const sequence=++requestSequence;
+  const rangeQuery=page==='overview'&&state.role!=='trainer'?`&from=${encodeURIComponent(state.overviewRange.from)}&to=${encodeURIComponent(state.overviewRange.to)}`:'';
+  const parameterQuery=state.role==='admin'&&['parameters','overview'].includes(page)?parametersQuery():'';
+  const path=(state.preview?`preview?role=${encodeURIComponent(state.role)}&days=${days}`:`dashboard?days=${days}&page=${encodeURIComponent(page)}`)+rangeQuery+parameterQuery;
+  const promise=api(path).then(data=>{rememberDashboard(data,page,days,version,sequence,key);return data;}).finally(()=>{if(pendingLoads.get(key)===promise)pendingLoads.delete(key);});
+  pendingLoads.set(key,promise);return promise;
+}
+function scheduleNavigationPreload(){
+  if(state.preview||state.role==='trainer')return;
+  const cached=pageCache.get(dashboardCacheKey('navigation'));
+  if(cached&&Date.now()-cached.loadedAt<60000||preloadScheduledFor===cacheVersion)return;
+  const schedule=typeof window.requestIdleCallback==='function'?task=>window.requestIdleCallback(task,{timeout:1500}):typeof window.setTimeout==='function'?task=>window.setTimeout(task,100):null;
+  if(!schedule)return;
+  const version=cacheVersion,days=state.days;preloadScheduledFor=version;
+  schedule(()=>{
+    if(version!==cacheVersion)return;
+    requestDashboard('navigation',days,version).catch(error=>{if(version===cacheVersion&&[401,403].includes(error.status))showLogin();}).finally(()=>{if(version===cacheVersion)preloadScheduledFor=-1;});
+  });
+}
 async function loadDashboard(useCache=false) {
-  const cacheKey=state.page+':'+state.days;
-  if(useCache===true){const cached=pageCache.get(cacheKey);if(cached&&Date.now()-cached.loadedAt<60000){state.data=cached.data;$('#refreshButton').disabled=false;$('#periodSelect').disabled=false;$('#previewRole').disabled=false;renderShell();renderPage();return;}}
-  else pageCache.clear();
-  if(state.busy)return;
+  const background=useCache?.background===true;
+  if(useCache!==true&&!background)invalidateDashboardCache();
+  const cacheKey=dashboardCacheKey(state.page),cached=pageCache.get(cacheKey);
+  if(useCache===true&&cached){
+    const alreadyRendered=state.data===cached.data;state.data=cached.data;state.role=cached.data.role;renderShell();if(!alreadyRendered)renderPage();
+    if(Date.now()-cached.loadedAt<60000){state.busy=false;$('#refreshButton').disabled=false;$('#periodSelect').disabled=false;$('#previewRole').disabled=false;scheduleNavigationPreload();return;}
+  }
+  const generation=++state.generation,version=cacheVersion,requestedPage=state.page,days=state.days;
   state.busy=true;$('#refreshButton').disabled=true;
-  const generation=state.generation;
-  const requestedPage=state.page;
   $('#periodSelect').disabled=true;$('#previewRole').disabled=true;
-  if(!state.data)$('#pageBody').innerHTML='<div class="loading">Bringing your workspace into focus…</div>';
+  if(!state.data)$('#pageBody').innerHTML='<div class="loading">Loading '+escapeHtml(navs[requestedPage])+'...</div>';
   try {
-    const rangeQuery=state.page==='overview'&&state.role!=='trainer'?`&from=${encodeURIComponent(state.overviewRange.from)}&to=${encodeURIComponent(state.overviewRange.to)}`:'';
-    const parameterQuery=state.role==='admin'?parametersQuery():'';
-    const data=await api((state.preview?`preview?role=${encodeURIComponent(state.role)}&days=${state.days}`:`dashboard?days=${state.days}&page=${encodeURIComponent(requestedPage)}`)+rangeQuery+parameterQuery);
-    if(generation!==state.generation)return;
-    pageCache.set(cacheKey,{data,loadedAt:Date.now()});
-    state.data=data;
+    const data=await requestDashboard(requestedPage,days,version);
+    if(generation!==state.generation||version!==cacheVersion)return;
+    state.data=pageCache.get(cacheKey)?.data||data;
     state.role=state.data.role;$('#errorBanner').hidden=true;document.body.classList.remove('stale');renderShell();renderPage();
+    if(!background)scheduleNavigationPreload();
   } catch(error) {
-    if(generation!==state.generation)return;
+    if(generation!==state.generation||version!==cacheVersion)return;
     if([401,403].includes(error.status)&&!state.preview){showLogin();$('#loginError').textContent=error.status===403?error.message:'Your session has ended. Please sign in again.';}
-    else { renderShell();$('#errorBanner').textContent=error.message;$('#errorBanner').hidden=false;document.body.classList.add('stale');$('#connectionText').textContent='Refresh needed';$('#freshness').textContent='Could not refresh · showing the last loaded data';if(!state.data)$('#pageBody').innerHTML=empty('Your workspace is taking a moment.', 'Use the refresh button to try again.'); }
+    else {renderShell();$('#errorBanner').textContent=error.message;$('#errorBanner').hidden=false;document.body.classList.add('stale');$('#connectionText').textContent='Refresh needed';$('#freshness').textContent='Could not refresh - showing the last loaded data';if(!state.data)$('#pageBody').innerHTML=empty('Your workspace is taking a moment.','Use the refresh button to try again.');}
   } finally {if(generation===state.generation){state.busy=false;$('#refreshButton').disabled=false;$('#periodSelect').disabled=false;$('#previewRole').disabled=false;}}
 }
-function showLogin() { $('#startupScreen').hidden=true; $('#entryFields').innerHTML='';if($('#entryDialog').open)$('#entryDialog').close();state.generation++;state.busy=false;state.data=null;pageCache.clear();state.page=state.role==='trainer'?'overview':'admissions';$('#pageBody').innerHTML='';$('#workspace').hidden=true;$('#loginScreen').hidden=false;$('#password').value='';$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');$('#periodSelect').disabled=false;$('#previewRole').disabled=false; }
-function navigate(page) { state.generation++;state.busy=false;state.page=page;state.search='';state.filter='all';state.data=state.preview?state.data:null;renderPage();$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');window.scrollTo({top:0,behavior:'instant'});if(!state.preview)loadDashboard(true); }
-async function startPreview() {state.generation++;state.busy=false;state.preview=true;state.role='admin';state.data=null;pageCache.clear();state.page=state.role==='trainer'?'overview':'admissions';history.replaceState(null,'','?preview=admin');renderShell();await loadDashboard();}
+function showLogin() { $('#startupScreen').hidden=true; $('#entryFields').innerHTML='';if($('#entryDialog').open)$('#entryDialog').close();state.generation++;state.busy=false;state.data=null;invalidateDashboardCache();state.page=state.role==='trainer'?'overview':'admissions';$('#pageBody').innerHTML='';$('#workspace').hidden=true;$('#loginScreen').hidden=false;$('#password').value='';$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');$('#periodSelect').disabled=false;$('#previewRole').disabled=false; }
+function navigate(page) { state.generation++;state.busy=false;state.page=page;state.search='';state.filter='all';state.data=state.preview?state.data:(pageCache.get(dashboardCacheKey(page))?.data||null);renderPage();$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');window.scrollTo({top:0,behavior:'instant'});if(!state.preview)loadDashboard(true); }
+async function startPreview() {state.generation++;state.busy=false;state.preview=true;state.role='admin';state.data=null;invalidateDashboardCache();state.page=state.role==='trainer'?'overview':'admissions';history.replaceState(null,'','?preview=admin');renderShell();await loadDashboard();}
 function exportReport() {
   if(state.role==='receptionist'){toast('Report export is not available for reception.');return;}
   if(!state.data)return;
@@ -189,19 +226,19 @@ function exportReport() {
 document.addEventListener('click',event=>{const button=event.target.closest('[data-go]');if(button)navigate(button.dataset.go);});
 document.addEventListener('input',event=>{if(event.target.id==='tableSearch'){const position=event.target.selectionStart;state.search=event.target.value;renderPage();const input=$('#tableSearch');input.focus();input.setSelectionRange(position,position);}});
 document.addEventListener('change',event=>{if(event.target.id==='tableFilter'){state.filter=event.target.value;renderPage();}});
-$('#loginForm').addEventListener('submit',async event=>{event.preventDefault();$('#loginButton').disabled=true;$('#loginError').textContent='';try{const login=await api('login',{method:'POST',body:JSON.stringify({email:$('#email').value,password:$('#password').value})});state.role=login.staff.role;state.preview=false;state.data=null;pageCache.clear();state.page=state.role==='trainer'?'overview':'admissions';$('#password').value='';history.replaceState(null,'',location.pathname);renderShell();await loadDashboard();}catch(error){$('#loginError').textContent=error.message;}finally{$('#loginButton').disabled=false;}});
+$('#loginForm').addEventListener('submit',async event=>{event.preventDefault();$('#loginButton').disabled=true;$('#loginError').textContent='';try{const login=await api('login',{method:'POST',body:JSON.stringify({email:$('#email').value,password:$('#password').value})});state.role=login.staff.role;state.preview=false;state.data=null;invalidateDashboardCache();state.page=state.role==='trainer'?'overview':'admissions';$('#password').value='';history.replaceState(null,'',location.pathname);renderShell();await loadDashboard();}catch(error){$('#loginError').textContent=error.message;}finally{$('#loginButton').disabled=false;}});
 $('#showPassword').addEventListener('click',()=>{const show=$('#password').type==='password';$('#password').type=show?'text':'password';$('#showPassword').textContent=show?'Hide':'Show';$('#showPassword').setAttribute('aria-label',show?'Hide password':'Show password');});
 
 $('#exitPreview').addEventListener('click',()=>{state.preview=false;history.replaceState(null,'',location.pathname);showLogin();});
 $('#profileButton').addEventListener('click',async()=>{try{if(!state.preview)await api('logout',{method:'POST',body:'{}'});state.preview=false;history.replaceState(null,'',location.pathname);showLogin();}catch(error){toast(error.message);}});
 $('#previewRole').addEventListener('change',async event=>{state.role=event.target.value;state.page=state.role==='trainer'?'overview':'admissions';state.data=null;history.replaceState(null,'',`?preview=${state.role}`);await loadDashboard();});
-$('#periodSelect').addEventListener('change',async event=>{state.days=Number(event.target.value);await loadDashboard();});
+$('#periodSelect').addEventListener('change',async event=>{state.days=Number(event.target.value);await loadDashboard({background:true});});
 $('#refreshButton').addEventListener('click',loadDashboard);
 $('#exportButton').addEventListener('click',exportReport);
 $('#menuButton').addEventListener('click',()=>{const open=$('#sidebar').classList.toggle('open');$('#sidebarScrim').hidden=!open;$('#menuButton').setAttribute('aria-expanded',String(open));});
 $('#sidebarScrim').addEventListener('click',()=>{$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');}});
-setInterval(()=>{if(!document.hidden&&state.data&&!state.preview)loadDashboard();},60000);
-try{const updatesChannel=new BroadcastChannel('zenith-membership-updates');updatesChannel.addEventListener('message',()=>{if(state.data&&!state.preview)loadDashboard();});}catch{}
+setInterval(()=>{if(!document.hidden&&state.data&&!state.preview)loadDashboard({background:true});},60000);
+try{const updatesChannel=new BroadcastChannel('zenith-membership-updates');updatesChannel.addEventListener('message',()=>{if(!state.preview&&!$('#workspace').hidden)loadDashboard();});}catch{}
 // The dashboard endpoint validates the saved session and returns the staff role.
 (async()=>{if(state.preview)renderShell();await loadDashboard();})();

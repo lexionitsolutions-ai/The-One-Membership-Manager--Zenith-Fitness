@@ -10,7 +10,7 @@ function dateKey(value) {
   return INDIA_DAY_FORMAT.format(new Date(value));
 }
 
-function buildDashboard(data, { role, days = 30, now = new Date(), from, to,parameterFilter }) {
+function buildDashboard(data, { role, days = 30, now = new Date(), from, to,parameterFilter,page }) {
   const today = dateKey(now);
   const dayStart = new Date(`${today}T00:00:00+05:30`);
   const range=reportRange(from,to,now,days);
@@ -56,7 +56,7 @@ function buildDashboard(data, { role, days = 30, now = new Date(), from, to,para
   const todaysPunches = attendance.filter(a => dateKey(a.punched_at) === today);
   const present = new Set(todaysPunches.filter(a => a.member_id && a.access_result !== 'restricted').map(a => a.member_id));
   const activity = attendance.filter(a => inRange(a.punched_at, start, end)).sort((a,b) => new Date(b.punched_at) - new Date(a.punched_at));
-  const points = Array.from({ length: Math.min(days,90) }, (_, i) => {
+  const points = page&&page!=='all'?[]:Array.from({ length: Math.min(days,90) }, (_, i) => {
     const date = dateKey(new Date(start.getTime() + i * DAY));
     return { date, revenue: currentPayments.filter(p => dateKey(p.paid_at) === date).reduce((sum, p) => sum + signed(p), 0), visits: new Set(activity.filter(a => dateKey(a.punched_at) === date && a.member_id && a.access_result !== 'restricted').map(a => a.member_id)).size };
   });

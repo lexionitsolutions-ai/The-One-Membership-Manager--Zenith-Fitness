@@ -21,3 +21,15 @@ For the SQL checks, use an empty disposable PostgreSQL database only. Execute th
 3. `supabase/tests/enquiry_conversion_assertions.sql`.
 
 The isolated test checks reconciliation, phone formats, gym isolation, exclusions, history, retry idempotence and transactional rollback. It must never run against the live gym database.
+
+## Internal navigation regression fix - 2 December 2026
+
+Pending Amounts and several other internal pages previously fell back to the full dashboard request. Navigation also emptied the view before checking the cache, and timed refresh cleared every cached section. Together these made internal screens wait for attendance/history repeatedly.
+
+Every screen now has explicit table requirements in `gym-access-system/dashboardSections.js`. Attendance history and device-import status are requested only by attendance/trainer views (or the legacy full-report endpoint). Responses identify compatible screens so admissions/renewals and PT/pending can share already-loaded data. After the initial page renders, an idle background request prepares the working screens without attendance or device-status queries. Overview and Parameters retain their own report-range cache keys.
+
+Navigation renders a compatible cached screen immediately, including while it refreshes after a minute. Timed refresh and report filters retain other cached screens. Manual refresh, saves, logout and form-save notifications invalidate cached data; an older in-flight request cannot put a removed case back into the cache. Duplicate requests are shared, and late responses may populate their own cache without replacing the currently viewed screen. Cache contents remain in memory only.
+
+A single read-only local benchmark against the gym's live database measured the full-report path at 3,752 ms (36 requests, including 8 attendance-page requests), Pending Amounts at 1,190 ms (13 requests and no attendance), and the background working-screen bundle at 1,595 ms (21 requests and no attendance). These are server-request samples, not a guarantee of browser load times. The benchmark made GET requests only and did not change gym records. Rendered internal screens also skip the unused 30/90-day chart series, while the legacy full-report response retains it.
+
+No database migration is required for this performance fix. Deploy the application and versioned dashboard assets together, then reload the portal once.

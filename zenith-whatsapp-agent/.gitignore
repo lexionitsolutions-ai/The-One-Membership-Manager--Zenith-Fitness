@@ -1,0 +1,6 @@
+.env
+backups/
+*.log
+node_modules/
+.previous-agent-image
+inbox/

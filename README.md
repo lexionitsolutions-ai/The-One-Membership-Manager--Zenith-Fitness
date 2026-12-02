@@ -72,3 +72,8 @@ completion; it never connects directly to a private LAN device address.
 
 See [Vercel deployment](docs/vercel-deployment.md) for environment setup,
 Supabase migration 016, private-link access and the local bridge.
+
+
+WhatsApp agent: see [local Docker setup and operations](zenith-whatsapp-agent/README.md)
+and [OCI Always Free setup](zenith-whatsapp-agent/OCI-SETUP.md). Automation starts disabled;
+apply the documented migration and complete secondary-number testing before activation.

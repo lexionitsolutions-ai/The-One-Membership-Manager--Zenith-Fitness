@@ -1,0 +1,86 @@
+name: zenith-whatsapp
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+services:
+  agent:
+    image: zenith-whatsapp-agent:${AGENT_TAG:-local}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      EVOLUTION_API_URL: http://evolution-go:8080
+      TZ: Asia/Kolkata
+      PORT: "3100"
+    ports: ["127.0.0.1:3100:3100"]
+    volumes: [agent_inbox:/app/inbox]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [private,egress]
+    logging: *logging
+    depends_on:
+      evolution-go:
+        condition: service_started
+  evolution-go:
+    image: evoapicloud/evolution-go:0.7.3@sha256:d3380afb843b662720f01979debb3611ccc8b22467c37aff7c77b4a82a755ec1
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: "8080"
+      GLOBAL_API_KEY: ${EVOLUTION_GLOBAL_API_KEY:?Configure provider admin key}
+      POSTGRES_AUTH_DB: postgresql://postgres:${EVOLUTION_DB_PASSWORD:?Configure database password}@postgres:5432/evogo_auth?sslmode=disable
+      POSTGRES_USERS_DB: postgresql://postgres:${EVOLUTION_DB_PASSWORD}@postgres:5432/evogo_users?sslmode=disable
+      DATABASE_SAVE_MESSAGES: "false"
+      CLIENT_NAME: zenith-fitness
+      CONNECT_ON_STARTUP: "true"
+      WEBHOOK_URL: ""
+      WEBHOOK_FILES: "false"
+      AMQP_GLOBAL_ENABLED: "false"
+      NATS_GLOBAL_ENABLED: "false"
+      MINIO_ENABLED: "false"
+      EVENT_IGNORE_GROUP: "true"
+      EVENT_IGNORE_STATUS: "true"
+      WADEBUG: ERROR
+      LOGTYPE: console
+      TZ: Asia/Kolkata
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [evolution_data:/app/dbdata]
+    networks: [private,egress]
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/server/ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 45s
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: evogo_auth
+      POSTGRES_PASSWORD: ${EVOLUTION_DB_PASSWORD:?Configure database password}
+      TZ: Asia/Kolkata
+    volumes:
+      - evolution_pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/10-evolution.sql:ro
+    networks: [private]
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d evogo_auth"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+networks:
+  private:
+    internal: true
+  egress: {}
+volumes:
+  evolution_pgdata: {}
+  evolution_data: {}
+  agent_inbox: {}

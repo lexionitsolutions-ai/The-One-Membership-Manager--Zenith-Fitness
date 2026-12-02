@@ -22,7 +22,7 @@ const icons = {
   operations:'<path d="m3 12 4-7 5 14 5-14 4 7"/>',
 };
 function icon(name) { return `<span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.overview}</svg></span>`; }
-const navs = { overview:'Overview', finance:'Daily Cashbook', admissions:'Admissions', renewed:'Renewed Members', renewals:'Renewals', pt:'Personal Training', enquiries:'Enquiries', leads:'Follow-ups', messages:'WhatsApp Messages', fingerprint:'Fingerprint Sync', attendance:'Attendance', review:'Review Members', members:'Members', pending:'Pending Amounts', expenses:'Expenses', sales:'Monthly sales', team:'Staff', operations:'Activity & sync', parameters:'Membership Parameters' };
+const navs = { overview:'Overview', finance:'Daily Cashbook', admissions:'Admissions', renewed:'Renewed Members', renewals:'Renewals', pt:'Personal Training', enquiries:'Enquiries', leads:'Follow-ups', messages:'WhatsApp Messages', fingerprint:'Fingerprint Sync', attendance:'Attendance', review:'Review Members', members:'Members', pending:'Pending Amounts', expenses:'Expenses', sales:'Monthly sales', team:'Staff', operations:'Activity & sync', parameters:'Membership Parameters', whatsapp:'WhatsApp Management' };
 const roleLabel = role => ({ admin:'Administrator', receptionist:'Receptionist', trainer:'Trainer' })[role] || 'Staff';
 async function api(path, options = {}) {
   const response = await fetch(`/api/portal/${path}`, { ...options, headers: { 'Content-Type':'application/json', ...options.headers } });
@@ -39,13 +39,13 @@ function table(headers, rows, emptyTitle = 'Nothing here just yet') { return row
 function panel(title, subtitle, content, action = '', extra = '') { return `<section class="panel ${extra}"><div class="panel-heading"><div><h2>${title}</h2><p class="panel-subtitle">${subtitle}</p></div>${action}</div>${content}</section>`; }
 function goButton(page, label) { return `<button class="panel-link" data-go="${page}">${label} ↗</button>`; }
 function renderNav() {
-  const available = state.role === 'admin' ? Object.keys(navs) : state.role === 'receptionist' ? ['overview','admissions','renewed','renewals','pt','enquiries','leads','attendance','review','members','pending','expenses'] : ['overview','members','attendance'];
+  const available = state.role === 'admin' ? Object.keys(navs) : state.role === 'receptionist' ? ['overview','admissions','renewed','renewals','pt','enquiries','leads','attendance','review','members','pending','expenses','whatsapp'] : ['overview','members','attendance'];
   if (!available.includes(state.page)) state.page = state.role==='trainer'?'overview':'admissions';
   const groups = [
     ['Memberships',['admissions','renewals','renewed','pt','members','attendance','review']],
     ['Enquiries & follow-ups',['enquiries','leads']],
     ['Finance & reports',['overview','finance','pending','expenses','sales','parameters']],
-    ['Administration',['messages','fingerprint','team','operations']],
+    ['Administration',['whatsapp','messages','fingerprint','team','operations']],
   ];
   $('#mainNav').innerHTML = groups.map(([label,keys])=>{
     const pages=keys.filter(key=>available.includes(key));
@@ -122,11 +122,12 @@ function renderPage() {
   const descriptions={ overview:['YOUR GYM, AT A GLANCE','A little clarity. A lot of progress.',`Here’s what’s happening at Zenith Fitness${state.role==='trainer'?' with your assigned members':''}.`], members:['PEOPLE FIRST',state.role==='trainer'?'Your members. Their next milestone.':'The people behind the progress.','A clear view of every membership, one person at a time.'], attendance:['SHOWING UP MATTERS','Consistency, in the details.','A closer look at the visits that build better habits.'], finance:['YOUR NUMBERS, IN FOCUS','Healthy numbers. Stronger decisions.','Collections, payment history, and the balances worth following up.'], enquiries:['ROOM TO GROW','The next hello starts here.','Keep every conversation and follow-up in focus.'], team:['BETTER, TOGETHER','The people moving Zenith forward.','A shared purpose. The right access for every role.'], operations:['BEHIND THE SCENES','The details that keep things moving.','A clear record of activity and data handoffs.'] };
   Object.assign(descriptions,{overview:['GYM MANAGEMENT','Overview','Members, collections and the follow-ups that need attention.'],sales:['REPORTS','Monthly sales','Collections by month, recorded expenses and cash balance.'],admissions:['MEMBERSHIPS','Admissions','New member admissions and their membership details.'],renewals:['MEMBERSHIPS','Renewals','Memberships due for renewal, grouped by their latest expiry month.'],renewed:['MEMBERSHIPS','Renewed Members','Confirmed renewal transactions and renewed membership periods.'],expenses:['FINANCE','Expenses','Track rent, salaries, utilities, maintenance and other costs.'],team:['PEOPLE','Staff','Add staff, manage roles and remove gym access.'],members:['PEOPLE','Members','Search and filter your member directory.'],finance:['FINANCE','Daily Cashbook','Daily receipts, payment methods and collection descriptions.'],enquiries:['LEADS','Enquiries','New leads, follow-up dates and conversion status.'],attendance:['CHECK-INS','Attendance','Recorded visits and access events.']});
   Object.assign(descriptions,{parameters:['MEMBER INSIGHTS','Membership Parameters','Gender, renewal and locality charts with member status and period filters.'],review:['MEMBER RETENTION','Review Members','Follow up expired members and record their plans to return.'],messages:['COMMUNICATION','WhatsApp Messages','Edit and preview all shared prefilled messages.'],fingerprint:['DEVICE ACCESS','Fingerprint Sync','Sync Supabase membership access for today or tomorrow.'],pt:['COACHING','Personal Training','Training packages, trainer assignments and PT payments.'],pending:['FINANCE','Pending Amounts','Confirmed outstanding balances and historical records needing reconciliation.'],leads:['LEAD MANAGER','Follow-ups','Your gym lead manager, with calls, WhatsApp, next dates and remarks.']});
+  descriptions.whatsapp=['WHATSAPP','WhatsApp Management','Conversations, agent settings, trial appointments and daily call targets.'];
   const [eyebrow,title,description]=descriptions[state.page];
   $('#breadcrumbPage').textContent=navs[state.page]; $('#pageEyebrow').textContent=eyebrow; $('#pageTitle').textContent=title; $('#pageDescription').textContent=description;
   $('.period-control').hidden=state.page!=='attendance';
   if(!state.data){$('#pageBody').innerHTML='<div class="loading">Loading '+escapeHtml(navs[state.page])+'?</div>';return;}
-  const renderers={ parameters:renderParametersPage,overview:renderSimpleOverview,sales:renderMonthlySales,admissions:renderAdmissions,renewals:renderRenewals,renewed:renderRenewed,review:renderReviewMembers,pt:renderPersonalTraining,members:renderManagedMembers,attendance:renderAttendance,finance:renderManagedPayments,pending:renderPendingAmounts,leads:renderLeadManager,expenses:renderExpenses,enquiries:renderManagedEnquiries,team:renderManagedStaff,fingerprint:renderFingerprintPage,messages:renderMessages,operations:renderOperations };
+  const renderers={ whatsapp:renderWhatsappManagement,parameters:renderParametersPage,overview:renderSimpleOverview,sales:renderMonthlySales,admissions:renderAdmissions,renewals:renderRenewals,renewed:renderRenewed,review:renderReviewMembers,pt:renderPersonalTraining,members:renderManagedMembers,attendance:renderAttendance,finance:renderManagedPayments,pending:renderPendingAmounts,leads:renderLeadManager,expenses:renderExpenses,enquiries:renderManagedEnquiries,team:renderManagedStaff,fingerprint:renderFingerprintPage,messages:renderMessages,operations:renderOperations };
   // Preserve an in-progress device sync during the dashboard's timed refresh.
   if(state.page!=='fingerprint'||!$('#pageBody').querySelector?.('.fingerprint-frame'))$('#pageBody').innerHTML=renderers[state.page](state.data);
   $('#freshness').textContent=state.preview?'Sample data · design preview':state.data.source?.type==='spreadsheet_snapshot'?`Real spreadsheet snapshot · exported ${state.data.source.exportDate}`:`Updated ${time(state.data.generatedAt)} IST · refreshes every minute`;
@@ -141,7 +142,7 @@ function dashboardCacheKey(page,days=state.days){
   const range=page==='overview'?JSON.stringify(state.overviewRange):page==='parameters'?parametersQuery():'';
   return page+':'+days+':'+range;
 }
-function invalidateDashboardCache(){cacheVersion++;pageCache.clear();pendingLoads.clear();preloadScheduledFor=-1;}
+function invalidateDashboardCache(){state.whatsappData=null;cacheVersion++;pageCache.clear();pendingLoads.clear();preloadScheduledFor=-1;}
 function rememberDashboard(data,page,days,version,sequence,requestKey){
   if(version!==cacheVersion)return;
   const pages=Array.isArray(data.loadedPages)?data.loadedPages:[page];

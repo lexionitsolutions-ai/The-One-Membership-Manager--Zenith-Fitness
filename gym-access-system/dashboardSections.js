@@ -11,7 +11,7 @@ const sections={
  sales:[...finance,'expenses'],expenses:['expenses'],team:['staff'],messages:['whatsapp_templates'],
  attendance:['members','memberships','membership_plans','attendance','whatsapp_templates'],
  parameters:['members','memberships','member_private_details'],
- operations:['sync_jobs','audit_logs'],fingerprint:[],navigation,
+ whatsapp:[],operations:['sync_jobs','audit_logs'],fingerprint:[],navigation,
  overview:[...navigation,'enquiry_followups','migration_records'],
 };
 const independentPages=Object.keys(sections).filter(p=>!['navigation','overview','parameters','attendance'].includes(p));

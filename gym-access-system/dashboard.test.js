@@ -176,6 +176,7 @@ test('all dashboard page templates render across roles, including empty and esca
   vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/leads.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/review-members.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/pt.js'),'utf8'),context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/whatsapp.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/app.js'),'utf8'),context);
   await new Promise(resolve=>setImmediate(resolve));
   assert.ok(element('#pageBody').innerHTML.includes('New member admissions'));
@@ -229,12 +230,19 @@ test('all dashboard page templates render across roles, including empty and esca
   for(const role of ['admin','receptionist','trainer']){
     context.testData=demoDashboard(role);
     vm.runInContext('state.role=testData.role; state.data=testData;',context);
-    const pages=role==='admin'?['overview','parameters','sales','admissions','renewals','renewed','review','pt','members','attendance','finance','pending','expenses','enquiries','leads','team','fingerprint','messages','operations']:role==='trainer'?['overview','members','attendance']:['overview','admissions','renewed','renewals','pt','enquiries','leads','attendance','review','members','pending','expenses'];
+    const pages=role==='admin'?['overview','parameters','sales','admissions','renewals','renewed','review','pt','members','attendance','finance','pending','expenses','enquiries','leads','team','fingerprint','messages','operations','whatsapp']:role==='trainer'?['overview','members','attendance']:['overview','admissions','renewed','renewals','pt','enquiries','leads','attendance','review','members','pending','expenses','whatsapp'];
     for(const page of pages){
       vm.runInContext(`navigate('${page}')`,context);
       if(page==='fingerprint')assert.ok(element('#pageBody').innerHTML.includes('src="/fingerprint/?embedded=1"'));
       else assert.ok(element('#pageBody').innerHTML.length>100);
       assert.ok(!element('#pageBody').innerHTML.includes('NaN'));
+    }
+    if(role!=='trainer'){
+      context.waFixture={settings:{test_numbers:[],health:{},emergency_stop:true},counts:{pending:0,failed:0},contacts:[{id:'contact',name:'<script>alert(1)</script>',phone:'919999999999'}],callbacks:[],trials:[],slots:[],targets:[],jobs:[],templates:[],commands:[],knowledge:[],staff:[]};
+      const html=vm.runInContext('whatsappHTML(waFixture)',context);
+      assert.ok(html.includes('&lt;script&gt;'));
+      assert.ok(!html.includes('<script>alert(1)</script>'));
+      assert.equal(html.includes('id="waSettings"'),role==='admin');
     }
     if(role==='receptionist'){
       const nav=element('#mainNav').innerHTML;

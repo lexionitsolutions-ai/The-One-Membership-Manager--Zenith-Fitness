@@ -64,7 +64,7 @@ test('pending page removes active cases through a review dialog and keeps remove
   document:{querySelector:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},
   fetch:async()=>Response.json(buildDashboard(data,{role:'admin',now:new Date('2026-12-02T12:00:00Z')}))
  });
- for(const file of ['whatsapp-templates.js','messages.js','attendance-messages.js','management.js','leads.js','review-members.js','pt.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard',file),'utf8'),ctx);
+ for(const file of ['whatsapp-templates.js','messages.js','attendance-messages.js','management.js','leads.js','review-members.js','pt.js','whatsapp.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard',file),'utf8'),ctx);
  await new Promise(r=>setImmediate(r));
  const html=element('#pageBody').innerHTML;
  assert.ok(html.includes('Remove case'));assert.ok(html.includes('data-case-type="pt"'));assert.ok(html.includes('data-case-type="membership"'));

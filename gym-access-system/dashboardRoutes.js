@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { buildDashboard } = require('./dashboardMetrics');
 const {dashboardSection}=require('./dashboardSections');
+const {createWhatsappRouter}=require('./whatsappRoutes');
 const { demoDashboard } = require('./dashboardDemo');
 const {reportRange,packageGroup,validDate}=require('./reporting');
 const {createSecondaryBridge}=require('./secondaryBridge');
@@ -500,6 +501,7 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
       res.json(await request('/rest/v1/rpc/reconcile_pending_snapshot',{method:'POST',token:session.accessToken,body:{target_gym:staff.gym_id,payload:{balances:enquirySnapshot(staff).balances}}}));
     }catch(e){next(e);}
   });
+  router.use('/whatsapp',createWhatsappRouter({authenticated,requireRole,fetchImpl}));
   router.use((error, req, res, next) => {
     res.status(error.status >= 400 && error.status <= 599 ? error.status : 500).json({ error: error.status ? error.message : 'Unable to complete this request. Please try again.' });
   });

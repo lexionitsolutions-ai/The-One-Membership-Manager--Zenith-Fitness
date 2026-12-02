@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const state = { preview: new URLSearchParams(location.search).has('preview'), role: new URLSearchParams(location.search).get('preview') || 'admin', page: new URLSearchParams(location.search).get('page') || 'overview', days: 30, data: null, search: '', filter: 'all', busy: false, generation: 0 };
+const state = { preview: new URLSearchParams(location.search).has('preview'), role: new URLSearchParams(location.search).get('preview') || 'admin', page: new URLSearchParams(location.search).get('page') || 'admissions', days: 30, data: null, search: '', filter: 'all', busy: false, generation: 0 };
 const initialReportDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 state.overviewRange={from:initialReportDay,to:initialReportDay};
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -40,8 +40,17 @@ function panel(title, subtitle, content, action = '', extra = '') { return `<sec
 function goButton(page, label) { return `<button class="panel-link" data-go="${page}">${label} ↗</button>`; }
 function renderNav() {
   const available = state.role === 'admin' ? Object.keys(navs) : state.role === 'receptionist' ? ['overview','admissions','renewed','renewals','pt','enquiries','leads','attendance','review','members','pending','expenses'] : ['overview','members','attendance'];
-  if (!available.includes(state.page)) state.page = available[0];
-  $('#mainNav').innerHTML = available.map(key=>`<button class="nav-item ${state.page === key?'active':''}" data-go="${key}" ${state.page===key?'aria-current="page"':''}>${icon(key)}<span>${key==='members'&&state.role==='trainer'?'My members':navs[key]}</span>${key==='members' && state.data ? `<span class="nav-count">${fmt(state.data.metrics.totalMembers)}</span>` : ''}</button>`).join('');
+  if (!available.includes(state.page)) state.page = state.role==='trainer'?'overview':'admissions';
+  const groups = [
+    ['Memberships',['admissions','renewals','renewed','pt','members','attendance','review']],
+    ['Enquiries & follow-ups',['enquiries','leads']],
+    ['Finance & reports',['overview','finance','pending','expenses','sales','parameters']],
+    ['Administration',['messages','fingerprint','team','operations']],
+  ];
+  $('#mainNav').innerHTML = groups.map(([label,keys])=>{
+    const pages=keys.filter(key=>available.includes(key));
+    return pages.length?`<section class="nav-group"><h2 class="nav-label">${label}</h2>${pages.map(key=>`<button class="nav-item ${state.page === key?'active':''}" data-go="${key}" ${state.page===key?'aria-current="page"':''}>${icon(key)}<span>${key==='members'&&state.role==='trainer'?'My members':navs[key]}</span></button>`).join('')}</section>`:'';
+  }).join('');
 }
 function renderShell() {
   $('#startupScreen').hidden = true;
@@ -116,6 +125,7 @@ function renderPage() {
   const [eyebrow,title,description]=descriptions[state.page];
   $('#breadcrumbPage').textContent=navs[state.page]; $('#pageEyebrow').textContent=eyebrow; $('#pageTitle').textContent=title; $('#pageDescription').textContent=description;
   $('.period-control').hidden=state.page!=='attendance';
+  if(!state.data){$('#pageBody').innerHTML='<div class="loading">Loading '+escapeHtml(navs[state.page])+'?</div>';return;}
   const renderers={ parameters:renderParametersPage,overview:renderSimpleOverview,sales:renderMonthlySales,admissions:renderAdmissions,renewals:renderRenewals,renewed:renderRenewed,review:renderReviewMembers,pt:renderPersonalTraining,members:renderManagedMembers,attendance:renderAttendance,finance:renderManagedPayments,pending:renderPendingAmounts,leads:renderLeadManager,expenses:renderExpenses,enquiries:renderManagedEnquiries,team:renderManagedStaff,fingerprint:renderFingerprintPage,messages:renderMessages,operations:renderOperations };
   // Preserve an in-progress device sync during the dashboard's timed refresh.
   if(state.page!=='fingerprint'||!$('#pageBody').querySelector?.('.fingerprint-frame'))$('#pageBody').innerHTML=renderers[state.page](state.data);
@@ -125,17 +135,23 @@ function renderPage() {
   if(source?.type==='supabase'&&state.data.canImport){$('#sourceBanner').hidden=false;$('#sourceBanner').innerHTML='<strong>Existing membership history has not been imported yet.</strong><p>New entries save directly to Supabase. Import the prepared membership snapshot to include your older members and balances.</p><button class="button dark" data-import-snapshot>Import real data into Supabase</button>';}
   $('#exportButton').disabled=state.role==='receptionist';$('#exportButton').hidden=state.role==='receptionist';
 }
-async function loadDashboard() {
+const pageCache=new Map();
+async function loadDashboard(useCache=false) {
+  const cacheKey=state.page+':'+state.days;
+  if(useCache===true){const cached=pageCache.get(cacheKey);if(cached&&Date.now()-cached.loadedAt<60000){state.data=cached.data;$('#refreshButton').disabled=false;$('#periodSelect').disabled=false;$('#previewRole').disabled=false;renderShell();renderPage();return;}}
+  else pageCache.clear();
   if(state.busy)return;
   state.busy=true;$('#refreshButton').disabled=true;
   const generation=state.generation;
+  const requestedPage=state.page;
   $('#periodSelect').disabled=true;$('#previewRole').disabled=true;
   if(!state.data)$('#pageBody').innerHTML='<div class="loading">Bringing your workspace into focus…</div>';
   try {
     const rangeQuery=state.page==='overview'&&state.role!=='trainer'?`&from=${encodeURIComponent(state.overviewRange.from)}&to=${encodeURIComponent(state.overviewRange.to)}`:'';
     const parameterQuery=state.role==='admin'?parametersQuery():'';
-    const data=await api((state.preview?`preview?role=${encodeURIComponent(state.role)}&days=${state.days}`:`dashboard?days=${state.days}`)+rangeQuery+parameterQuery);
+    const data=await api((state.preview?`preview?role=${encodeURIComponent(state.role)}&days=${state.days}`:`dashboard?days=${state.days}&page=${encodeURIComponent(requestedPage)}`)+rangeQuery+parameterQuery);
     if(generation!==state.generation)return;
+    pageCache.set(cacheKey,{data,loadedAt:Date.now()});
     state.data=data;
     state.role=state.data.role;$('#errorBanner').hidden=true;document.body.classList.remove('stale');renderShell();renderPage();
   } catch(error) {
@@ -144,9 +160,9 @@ async function loadDashboard() {
     else { renderShell();$('#errorBanner').textContent=error.message;$('#errorBanner').hidden=false;document.body.classList.add('stale');$('#connectionText').textContent='Refresh needed';$('#freshness').textContent='Could not refresh · showing the last loaded data';if(!state.data)$('#pageBody').innerHTML=empty('Your workspace is taking a moment.', 'Use the refresh button to try again.'); }
   } finally {if(generation===state.generation){state.busy=false;$('#refreshButton').disabled=false;$('#periodSelect').disabled=false;$('#previewRole').disabled=false;}}
 }
-function showLogin() { $('#startupScreen').hidden=true; $('#entryFields').innerHTML='';if($('#entryDialog').open)$('#entryDialog').close();state.generation++;state.busy=false;state.data=null;state.page='overview';$('#pageBody').innerHTML='';$('#workspace').hidden=true;$('#loginScreen').hidden=false;$('#password').value='';$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');$('#periodSelect').disabled=false;$('#previewRole').disabled=false; }
-function navigate(page) { state.page=page;state.search='';state.filter='all';renderPage();$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');window.scrollTo({top:0,behavior:'instant'});if(!state.preview&&['overview','attendance','parameters'].includes(page))loadDashboard(); }
-async function startPreview() {state.generation++;state.busy=false;state.preview=true;state.role='admin';state.data=null;state.page='overview';history.replaceState(null,'','?preview=admin');renderShell();await loadDashboard();}
+function showLogin() { $('#startupScreen').hidden=true; $('#entryFields').innerHTML='';if($('#entryDialog').open)$('#entryDialog').close();state.generation++;state.busy=false;state.data=null;pageCache.clear();state.page=state.role==='trainer'?'overview':'admissions';$('#pageBody').innerHTML='';$('#workspace').hidden=true;$('#loginScreen').hidden=false;$('#password').value='';$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');$('#periodSelect').disabled=false;$('#previewRole').disabled=false; }
+function navigate(page) { state.generation++;state.busy=false;state.page=page;state.search='';state.filter='all';state.data=state.preview?state.data:null;renderPage();$('#sidebar').classList.remove('open');$('#sidebarScrim').hidden=true;$('#menuButton').setAttribute('aria-expanded','false');window.scrollTo({top:0,behavior:'instant'});if(!state.preview)loadDashboard(true); }
+async function startPreview() {state.generation++;state.busy=false;state.preview=true;state.role='admin';state.data=null;pageCache.clear();state.page=state.role==='trainer'?'overview':'admissions';history.replaceState(null,'','?preview=admin');renderShell();await loadDashboard();}
 function exportReport() {
   if(state.role==='receptionist'){toast('Report export is not available for reception.');return;}
   if(!state.data)return;
@@ -173,12 +189,12 @@ function exportReport() {
 document.addEventListener('click',event=>{const button=event.target.closest('[data-go]');if(button)navigate(button.dataset.go);});
 document.addEventListener('input',event=>{if(event.target.id==='tableSearch'){const position=event.target.selectionStart;state.search=event.target.value;renderPage();const input=$('#tableSearch');input.focus();input.setSelectionRange(position,position);}});
 document.addEventListener('change',event=>{if(event.target.id==='tableFilter'){state.filter=event.target.value;renderPage();}});
-$('#loginForm').addEventListener('submit',async event=>{event.preventDefault();$('#loginButton').disabled=true;$('#loginError').textContent='';try{const login=await api('login',{method:'POST',body:JSON.stringify({email:$('#email').value,password:$('#password').value})});state.role=login.staff.role;state.preview=false;state.data=null;state.page='overview';$('#password').value='';history.replaceState(null,'',location.pathname);renderShell();await loadDashboard();}catch(error){$('#loginError').textContent=error.message;}finally{$('#loginButton').disabled=false;}});
+$('#loginForm').addEventListener('submit',async event=>{event.preventDefault();$('#loginButton').disabled=true;$('#loginError').textContent='';try{const login=await api('login',{method:'POST',body:JSON.stringify({email:$('#email').value,password:$('#password').value})});state.role=login.staff.role;state.preview=false;state.data=null;pageCache.clear();state.page=state.role==='trainer'?'overview':'admissions';$('#password').value='';history.replaceState(null,'',location.pathname);renderShell();await loadDashboard();}catch(error){$('#loginError').textContent=error.message;}finally{$('#loginButton').disabled=false;}});
 $('#showPassword').addEventListener('click',()=>{const show=$('#password').type==='password';$('#password').type=show?'text':'password';$('#showPassword').textContent=show?'Hide':'Show';$('#showPassword').setAttribute('aria-label',show?'Hide password':'Show password');});
 
 $('#exitPreview').addEventListener('click',()=>{state.preview=false;history.replaceState(null,'',location.pathname);showLogin();});
 $('#profileButton').addEventListener('click',async()=>{try{if(!state.preview)await api('logout',{method:'POST',body:'{}'});state.preview=false;history.replaceState(null,'',location.pathname);showLogin();}catch(error){toast(error.message);}});
-$('#previewRole').addEventListener('change',async event=>{state.role=event.target.value;state.page='overview';state.data=null;history.replaceState(null,'',`?preview=${state.role}`);await loadDashboard();});
+$('#previewRole').addEventListener('change',async event=>{state.role=event.target.value;state.page=state.role==='trainer'?'overview':'admissions';state.data=null;history.replaceState(null,'',`?preview=${state.role}`);await loadDashboard();});
 $('#periodSelect').addEventListener('change',async event=>{state.days=Number(event.target.value);await loadDashboard();});
 $('#refreshButton').addEventListener('click',loadDashboard);
 $('#exportButton').addEventListener('click',exportReport);

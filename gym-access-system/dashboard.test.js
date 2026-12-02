@@ -178,9 +178,11 @@ test('all dashboard page templates render across roles, including empty and esca
   vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/pt.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/app.js'),'utf8'),context);
   await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(element('#pageBody').innerHTML.includes('New member admissions'));
+  vm.runInContext("navigate('overview')",context);
   assert.ok(element('#pageBody').innerHTML.includes('Daily updates'));
   assert.ok(element('#pageBody').innerHTML.includes('Receptionist updates'));
-  const orderedNav=['overview','finance','admissions','renewed','renewals','pt','enquiries','leads','messages','fingerprint','attendance'];
+  const orderedNav=['admissions','renewals','renewed','pt','members','attendance','review','enquiries','leads','overview','finance','pending','expenses','sales','parameters','messages','fingerprint','team','operations'];
   const adminNav=element('#mainNav').innerHTML;
   for(let i=1;i<orderedNav.length;i++)assert.ok(adminNav.indexOf(`data-go="${orderedNav[i-1]}"`)<adminNav.indexOf(`data-go="${orderedNav[i]}"`));
   assert.ok(!/data-overview-section="[^"]+" open/.test(element('#pageBody').innerHTML));
@@ -188,6 +190,14 @@ test('all dashboard page templates render across roles, including empty and esca
   assert.ok(element('#pageBody').innerHTML.includes('data-overview-section="dailyUpdates" open'));
   vm.runInContext('renderPage();',context);
   assert.ok(element('#pageBody').innerHTML.includes('data-overview-section="dailyUpdates" open'));
+  context.enquiryCases=[{id:'active',full_name:'Active lead',status:'new',lead_status:'Pending'},{id:'converted',full_name:'Converted lead',status:'converted',lead_status:'Pending'}];
+  vm.runInContext("state.page='enquiries';state.data.enquiries=enquiryCases;state.search='';state.filters={};",context);
+  assert.deepEqual(Array.from(vm.runInContext("managementRows('enquiries').map(e=>e.id)",context)),['active']);
+  assert.ok(vm.runInContext('renderEnquiryRegister(state.data)',context).includes('Converted (1)'));
+  vm.runInContext("filtersForPage().enquiryView='converted'",context);
+  assert.deepEqual(Array.from(vm.runInContext("managementRows('enquiries').map(e=>e.id)",context)),['converted']);
+  assert.ok(vm.runInContext('renderEnquiryRegister(state.data)',context).includes('>Converted</span>'));
+  vm.runInContext("state.page='overview'",context);
   context.testParameters={memberParameters:{asOf:'2026-10-28',from:'2026-10-01',to:'2026-10-28',memberGender:[{label:'Male',count:3},{label:'Female',count:1}],renewalGender:[],areas:[{label:'<img src=x>',count:1}]}};
   const chartHtml=vm.runInContext('renderParameterCharts(testParameters)',context);
   assert.ok(chartHtml.includes('conic-gradient'));assert.ok(chartHtml.includes('75.0%'));assert.ok(chartHtml.includes('&lt;img'));assert.ok(!chartHtml.includes('<img'));
@@ -232,7 +242,7 @@ test('all dashboard page templates render across roles, including empty and esca
       for(const key of ['finance','sales','team','messages','fingerprint'])assert.ok(!nav.includes(`data-go="${key}"`));
       vm.runInContext('navigate("pt");',context);assert.equal(vm.runInContext('state.page',context),'pt');
       assert.ok(element('#pageBody').innerHTML.includes('New PT package'));
-      vm.runInContext('navigate("finance");',context);assert.equal(vm.runInContext('state.page',context),'overview');
+      vm.runInContext('navigate("finance");',context);assert.equal(vm.runInContext('state.page',context),'admissions');
       assert.equal(element('#exportButton').hidden,true);assert.equal(element('#exportButton').disabled,true);
       assert.doesNotThrow(()=>vm.runInContext('exportReport();exportManagementReport();',context));
       assert.equal(element('#toast').textContent,'Report export is not available for reception.');

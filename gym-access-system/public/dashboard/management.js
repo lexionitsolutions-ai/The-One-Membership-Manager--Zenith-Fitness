@@ -182,7 +182,7 @@ function managementRows(page){
   if(page==='pending')return pendingAmountRows(d).filter(r=>activeFilters(r,{dateField:'end_date',statusField:'balance_status'}));
   if(page==='leads')return leadManagerRows(d);
   if(page==='expenses')return(d.expenses||[]).filter(r=>activeFilters(r,{dateField:'expense_date',methodField:'payment_mode',statusField:'status',categoryField:'category'}));
-  if(page==='enquiries')return(d.enquiries||[]).map(e=>({...e,effective_follow_up:leadFollowUp(e),lead_status:leadStatus(e)})).filter(r=>activeFilters(r,{dateField:'effective_follow_up',statusField:'lead_status',categoryField:'source'}));
+  if(page==='enquiries')return(d.enquiries||[]).filter(e=>filtersForPage().enquiryView==='converted'?leadStatus(e)==='Admission Done':leadStatus(e)!=='Admission Done').map(e=>({...e,effective_follow_up:leadFollowUp(e),lead_status:leadStatus(e)})).filter(r=>activeFilters(r,{dateField:'effective_follow_up',statusField:'lead_status',categoryField:'source'}));
   if(page==='team')return(d.staff||[]).filter(r=>activeFilters({...r,status:r.is_active?'Active':'Inactive'},{statusField:'status',categoryField:'role'}));
   return[];
 }

@@ -29,7 +29,7 @@ app.get('/forms/:file',(req,res)=>{
  res.sendFile(path.join(__dirname,'..',req.params.file));
 });
 app.get('/health',(req,res)=>res.json({success:true,message:'Server is running',primaryDatabase:'supabase'}));
-app.get('/',(req,res)=>res.redirect(process.env.VERCEL?'/dashboard/':'/fingerprint/'));
+app.get('/',(req,res)=>res.redirect('/dashboard/'));
 app.get('/sync-access/status',(req,res)=>res.json({success:true,mode:'supabase',legacySheetsSyncDisabled:true}));
 for(const route of ['/admission-submit','/sync-access','/admin/sync-members','/device/add-user']){
  app.post(route,(req,res)=>res.status(410).json({success:false,message:'Legacy Sheets/device writes are retired. Use the signed-in Supabase staff dashboard.'}));

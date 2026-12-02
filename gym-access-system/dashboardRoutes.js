@@ -190,8 +190,18 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
       const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
       const range={from:req.query.from,to:req.query.to};reportRange(range.from,range.to,new Date(),days);
       const parameterSelection=staff.role==='admin'?parameterFilter(req.query):undefined;
+      const page = String(req.query.page || 'all');
+      const sections = {
+        admissions:['members','memberships','payments','membership_plans'],
+        renewals:['members','memberships','payments','membership_plans'],
+        renewed:['members','memberships','payments','membership_plans'],
+        enquiries:['enquiries'],
+        pt:['members','memberships','payments','membership_plans','pt_contracts','pt_payments','pt_trainers'],
+      };
+      const selected = staff.role==='trainer'?undefined:sections[page];
+      const needed = table => !selected || selected.includes(table);
       const gym = `gym_id=eq.${staff.gym_id}`;
-      const load = (table, select, extra = '') => rows(table, `select=${select}&${gym}${extra}&order=id.asc`, session.accessToken);
+      const load = (table, select, extra = '') => needed(table) ? rows(table, `select=${select}&${gym}${extra}&order=id.asc`, session.accessToken) : Promise.resolve([]);
       const data = {gymId:staff.gym_id};
       const tasks = [
         load('members', 'id,admission_id,device_user_id,full_name,phone,gender,category,is_archived,created_at,needs_review').then(x => { data.members = x; }),
@@ -211,7 +221,7 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
         load('historical_receipts','id,received_at,description,transaction_type,amount,payment_mode').then(x=>{data.historicalReceipts=x;}),
         Promise.all([load('pt_contracts','id,member_id,trainer_id,package,start_date,end_date,total_amount,notes,created_at'),load('pt_payments','id,contract_id,amount,payment_mode,paid_at'),load('pt_trainers','id,name')]).then(([contracts,payments,trainers])=>{data.ptContracts=contracts;data.ptPayments=payments;data.ptTrainers=trainers;data.ptSetupRequired=false;}).catch(e=>{if(!e.schemaMissing)throw e;data.ptSetupRequired=true;}),
       );
-      if (staff.role === 'admin') tasks.push(
+      if (staff.role === 'admin' && !selected) tasks.push(
         rows('member_private_details',`select=member_id,address&${gym}&order=member_id.asc`,session.accessToken).then(x=>{data.privateDetails=x;}),
         load('migration_records','id,import_status').then(x=>{data.reviewRecords=x;}),
         load('staff', 'id,user_id,full_name,role,is_active').then(x => { data.staff = x; }),
@@ -222,12 +232,15 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
         request(`/rest/v1/sync_jobs?select=id,destination,event_type,status,attempts,last_error,created_at&${gym}&order=created_at.desc,id.desc&limit=20`, { token: session.accessToken }).then(x => { data.syncJobs = x; }),
         request(`/rest/v1/audit_logs?select=id,action,entity_type,created_at&${gym}&order=created_at.desc,id.desc&limit=20`, { token: session.accessToken }).then(x => { data.auditLogs = x; }),
       );
+      let messageSettings;
+      tasks.push(
+        (staff.role==='trainer'||page==='enquiries'?Promise.resolve(null):messageTemplates(staff,session.accessToken)).then(settings=>{messageSettings=settings;}),
+        (staff.role!=='trainer'&&needed('attendance')?attendanceImporter.status(staff.gym_id):Promise.resolve(null)).then(status=>{if(status)data.attendanceStatus=status;}),
+      );
       try { await Promise.all(tasks); }
       catch(error){if(error.schemaMissing){return res.json(sourceDashboard(staff,days,false,range));}throw error;}
       const initialSnapshotPath=path.join(__dirname,'..','migration-data','real-data','snapshot.json');
       const canImport=staff.role==='admin'&&data.members.length===0&&fs.existsSync(initialSnapshotPath)&&JSON.parse(fs.readFileSync(initialSnapshotPath,'utf8')).gym_id===staff.gym_id;
-      const messageSettings=staff.role==='trainer'?null:await messageTemplates(staff,session.accessToken);
-      if(staff.role!=='trainer')data.attendanceStatus=await attendanceImporter.status(staff.gym_id);
       res.json({ currentStaff: staff, ...buildDashboard(data, { role: staff.role, days,...range,parameterFilter:parameterSelection }),memberReviewSetupRequired:data.memberReviewSetupRequired,whatsappTemplates:messageSettings?.templates,whatsappSetupRequired:messageSettings?.setupRequired,canImport,ptSetupRequired:data.ptSetupRequired,enquirySetupRequired:data.enquirySetupRequired,enquiryImportAvailable:staff.role==='admin'&&fs.existsSync(path.join(__dirname,'..','migration-data','enquiries','prepared.json')),source:{type:'supabase',readOnly:false},setupRequired:false });
     } catch (error) { next(error); }
   });

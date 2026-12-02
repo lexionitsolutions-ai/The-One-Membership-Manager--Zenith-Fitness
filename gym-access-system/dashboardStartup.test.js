@@ -24,6 +24,8 @@ test('startup waits for the authenticated dashboard without flashing login or re
   assert.equal(element('#workspace').hidden,true);
   assert.equal(requests.length,1);
   assert.ok(requests[0].startsWith('/api/portal/dashboard?'));
+  assert.ok(requests[0].includes('page=admissions'));
+  assert.ok(!requests.some(url=>url.includes('/session')));
   // Rendering is covered by dashboard.test.js; isolate the startup transitions here.
   vm.runInContext('renderPage=()=>{}',context);
   finish();await new Promise(resolve=>setImmediate(resolve));
@@ -35,3 +37,33 @@ test('startup waits for the authenticated dashboard without flashing login or re
  }
 });
 
+
+test('rapid section changes ignore old responses, cache return visits, and refresh invalidates other sections',async()=>{
+ const elements=new Map(),requests=[];
+ const element=selector=>{if(!elements.has(selector))elements.set(selector,{hidden:false,innerHTML:'',value:'',open:false,addEventListener(){},setAttribute(){},classList:{add(){},remove(){}}});return elements.get(selector);};
+ const context=vm.createContext({Intl,Date,URLSearchParams,location:{search:'',pathname:'/dashboard/'},
+  document:{querySelector:element,addEventListener(){},body:{classList:{add(){},remove(){}}}},window:{scrollTo(){}},
+  parametersQuery:()=>'',setInterval(){},setTimeout,clearTimeout,
+  fetch:url=>new Promise(resolve=>requests.push({url,finish:marker=>resolve(Response.json({role:'admin',marker,currentStaff:{full_name:'Admin'},metrics:{}}))}))
+ });
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'public/dashboard/app.js'),'utf8'),context);
+ vm.runInContext('renderPage=()=>renderNav()',context);
+ const flush=()=>new Promise(r=>setImmediate(r));
+ requests[0].finish('admissions');await flush();
+ vm.runInContext("navigate('renewals')",context);
+ vm.runInContext("navigate('enquiries')",context);
+ assert.equal(requests.length,3);
+ requests[1].finish('old-renewals');await flush();
+ assert.equal(vm.runInContext('state.data',context),null);
+ requests[2].finish('enquiries');await flush();
+ assert.equal(vm.runInContext('state.data.marker',context),'enquiries');
+ vm.runInContext("navigate('admissions')",context);
+ assert.equal(requests.length,3);assert.equal(vm.runInContext('state.data.marker',context),'admissions');
+ assert.equal(element('#refreshButton').disabled,false);
+ vm.runInContext('loadDashboard()',context);
+ requests[3].finish('refreshed-admissions');await flush();
+ vm.runInContext("navigate('enquiries')",context);
+ assert.equal(requests.length,5);
+ requests[4].finish('fresh-enquiries');await flush();
+ assert.equal(vm.runInContext('state.data.marker',context),'fresh-enquiries');
+});

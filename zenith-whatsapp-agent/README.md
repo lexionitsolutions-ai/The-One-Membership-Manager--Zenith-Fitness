@@ -4,7 +4,9 @@ An independently deployed Node.js 24 service for the existing Zenith portal. The
 
 ## Current delivery status
 
-Source, portal controls, migration, Compose and operating scripts are included. No OCI server was available or provisioned. No licence was purchased or activated, no WhatsApp account was paired, no AI key was charged, and production outreach was not enabled. Provider/AI integration tests use mocks. A secondary-number acceptance run is mandatory before production approval.
+An OCI Always Free AMD Micro host in Mumbai was deployed on 2 December 2026 after both A1 allocation requests were rejected for capacity. The agent, Evolution Go and both provider PostgreSQL databases pass process health checks. The production portal integration secret is configured, the WhatsApp migration is applied to the existing Supabase project, and all ten new tables have RLS with browser-role access denied. An encrypted provider backup was created and copied off the host with its checksum verified.
+
+No runtime licence was purchased or activated, no WhatsApp account was paired, no AI key/model was configured, and production outreach remains disabled. Provider/AI integration tests use mocks. A secondary-number acceptance run is mandatory before production approval. Process health does not mean the agent is ready to answer customers.
 
 ## Verified upstream facts (2 December 2026)
 
@@ -60,6 +62,12 @@ docker compose up -d --build
 On Windows, `py scripts/prepare-env.py` prepares the environment; run Compose in PowerShell. The shell scripts target Ubuntu/Linux. Docker Desktop supplies host.docker.internal; a Linux-only local portal may need an explicit host-gateway mapping, never a public plaintext portal URL.
 
 Set AI_API_KEY and a Responses-API-capable AI_MODEL that is available in your provider account. The endpoint defaults to OpenAI's Responses API, with store=false and whitelisted function tools. No model name or paid plan is assumed. A compatible alternative must support the same response/tool protocol. Without configured AI or published information, conversations go to reception. No membership/payment verification tool is exposed; private account questions always go to a human.
+
+## Small-host fallback
+
+The preferred A1 configuration remains 2 OCPUs / 12 GB. If only the Always Free AMD Micro is available, its 1 GB RAM requires conservative settings and secondary-number load testing. The deployed fallback has 2 GB host swap and the optional memory/PostgreSQL limits shown in `.env.example`. Agent/provider/PostgreSQL memory caps are 192/384/192 MiB; provider database shared buffers are 32 MB with 30 connections. These settings affect only the provider databases on the Docker host, not the existing Supabase business database.
+
+Compose leaves memory limits unrestricted when the optional variables are unset, preserving the larger-host configuration. Monitor actual memory, queue latency and disk usage before production approval. This fallback has not passed production-load acceptance testing.
 
 ## Licence, connection and QR
 

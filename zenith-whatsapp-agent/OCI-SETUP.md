@@ -1,6 +1,6 @@
 # OCI Always Free deployment guide
 
-No server has been provisioned. Use this guide after the owner creates/signs into an OCI account and confirms the Console eligibility labels. Do not upgrade the account, buy capacity or accept paid resources to complete this task.
+A Mumbai Always Free AMD Micro fallback was provisioned on 2 December 2026 after A1 requests for 2 OCPUs / 12 GB and 1 OCPU / 6 GB both failed with out-of-capacity errors. Docker services and the private provider databases are installed; production messaging is disabled. For a replacement host, use this guide after confirming the Console eligibility labels. Do not upgrade the account, buy capacity or accept paid resources without owner authorisation.
 
 Verified on 2 December 2026 against https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm:
 
@@ -50,3 +50,7 @@ Set the existing cloud/AI account budgets and check usage; the scripts do not cr
 Keep encrypted backups off the VM. A reboot/crash restarts containers through restart policies; a reclaimed/lost VM requires restoring onto another host. A WhatsApp logout may require re-pairing. A failed app deployment can restore the previous agent image without erasing volumes. See README for commands.
 
 Official installation reference used: https://docs.docker.com/engine/install/ubuntu/.
+
+## AMD Micro fallback
+
+When A1 capacity is unavailable, VM.Standard.E2.1.Micro is another Always Free shape. Select an AMD64-compatible Ubuntu image, verify remaining free storage and compute allowance, and retain the same private network/SSH controls. The deployed fallback uses Ubuntu 24.04 Minimal, the default boot disk, 2 GB host swap, and the optional memory/database settings documented in README and `.env.example`. Validate secondary-number load before production approval; the smaller machine has limited CPU and memory.

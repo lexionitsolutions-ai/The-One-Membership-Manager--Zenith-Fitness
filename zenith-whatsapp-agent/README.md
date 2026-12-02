@@ -16,7 +16,7 @@ The menu covers membership prices, timings, location, facilities, PT, joining en
 
 Joining uses `Name: ...` and `Service: Gym / Zumba / Personal Training / Happy Hours / Other`. The backend identifies the phone, prevents duplicate enquiries and prevents members from being added as prospects. `Callback: YYYY-MM-DD HH:MM` saves a future India-time callback request within 90 days; it does not itself schedule an outbound WhatsApp reminder. `Trial: slot-ID` validates current availability and confirms only a saved booking. `YES FOLLOW UPS` records explicit permission; asking a question or creating an enquiry does not imply consent. Reception schedules approved follow-up templates through the existing portal.
 
-STOP, refusal, human takeover, knowledge expiry, test allowlist, emergency stop and persistent message gaps retain their existing backend gates. Choosing reception or sending sensitive/payment/medical requests pauses automation for receptionist review. Manual receptionist response is required after takeover. Menus also require at least one current approved knowledge record so they retain the existing version/expiry protection. Nothing enables sending during deployment.
+STOP, refusal, human takeover, knowledge expiry, test allowlist, emergency stop and persistent follow-up message gaps retain their existing backend gates. Choosing reception or sending sensitive/payment/medical requests pauses automation for receptionist review. Manual receptionist response is required after takeover. Menus also require at least one current approved knowledge record so they retain the existing version/expiry protection. Nothing enables sending during deployment.
 
 ## Verified upstream facts (2 December 2026)
 
@@ -99,8 +99,9 @@ Open http://localhost:8080/manager/login on your computer. Enter the provider UR
 Defaults, persisted across restart:
 
 - One claimed/sending outbound job at a time.
-- At least **15 seconds between sends**, including after completion.
-- At least **60 seconds per contact**.
+- Scheduled/manual/test outbound messages keep at least **15 seconds between sends**, including after completion.
+- Scheduled/manual/test outbound messages keep at least **60 seconds per contact**.
+- Replies in active conversations bypass both fixed gaps, retain the final eligibility check, caps and single-sender lease, and are claimed immediately after generation rather than waiting for the next poll. Webhooks trigger a worker cycle; fallback polling runs every 5 seconds.
 - Conservative limits: 20 outbound attempts/hour, 100/day (IST).
 - Scheduled proactive messages: 09:00-20:00 IST; manual requests/replies still obey gaps/caps.
 - Max three automatic attempts, delayed exponential backoff only for an explicit rate-limit rejection. Network/5xx ambiguity is held as uncertain, not automatically resent.

@@ -1,6 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {runAgent}=require('../src/agent/runner');
 const {callbackTime}=require('../src/agent/guided');
+const {worker}=require('../src/scheduler/worker');
 function fixture(body,{kind='unknown',information=[{topic:'location',information:'Zenith Fitness, Kolhapur, Maharashtra, India.'}],saved=true,slots=[]}={}){
  const calls=[];
  const portal={call:async(op,args)=>{
@@ -68,4 +69,18 @@ test('refusal, explicit consent and sensitive requests are separate workflows',a
  for(const s of ['9','I paid yesterday','I have an injury','I need a discount']){
   const f=fixture(s);assert.equal(await f.run(),null);assert.ok(f.calls.some(c=>c.args?.name==='handover'));
  }
+});
+test('a new guided reply is dispatched in the same cycle without waiting for another poll',async()=>{
+ const inbound={id:'in',lease_token:'lease-in',body:'Hello',payload:{}},outbound={id:'out',lease_token:'lease-out',body:'Menu'};let queued=false,sent=0;
+ const portal={call:async(op,args)=>{
+  if(op==='poll')return {inbound};
+  if(op==='tool')return args.name==='approved_info'?{information:[{topic:'location',information:'Approved location'}]}:{kind:'unknown'};
+  if(op==='context')return {messages:[]};
+  if(op==='reply'){queued=true;return {id:'out'};}
+  if(op==='claim'){assert.equal(queued,true);assert.equal(args.allow_scheduled,false);return outbound;}
+  if(op==='begin')return {allowed:true};
+  return {saved:true};
+ }};
+ await worker({portal,evolution:{status:async()=>({connected:true}),send:async()=>{sent++;return {id:'provider'};}},config:{replyMode:'guided',agentAllowed:true,schedulerAllowed:false},logger:{error(){throw Error('Worker failed');}}}).tick();
+ assert.equal(sent,1);
 });

@@ -1,6 +1,7 @@
 const {runAgent}=require('../agent/runner');
 function worker({portal,evolution,config,fetchImpl=fetch,logger=console,spool}){
  let running=false,lastHeartbeat=0,health={};
+ async function dispatch(job){const allowed=await portal.call('begin',{job_id:job.id,lease:job.lease_token});if(allowed.allowed){try{const sent=await evolution.send(job);await portal.call('finish',{job_id:job.id,lease:job.lease_token,outcome:'sent',provider_id:sent.id});}catch(error){await portal.call('finish',{job_id:job.id,lease:job.lease_token,outcome:error.retryable?'retry':'uncertain',error:error.retryable?'Provider rate limit; delayed retry':'Delivery outcome unknown; review before retry'});}}}
  async function tick(){if(running)return;running=true;
  try{
   let incomingBacklog=0;if(spool){const transport=await spool.drain(portal);incomingBacklog=transport.remaining;health.incoming_backlog=transport.remaining;}
@@ -10,9 +11,9 @@ function worker({portal,evolution,config,fetchImpl=fetch,logger=console,spool}){
   const jobs=await portal.call('poll',{connected,agent:config.agentAllowed,scheduled:config.schedulerAllowed})||{};
   const command=jobs.command;
   if(command){try{const result=await evolution.command(command.payload.action);await portal.call('command-result',{job_id:command.id,lease:command.lease_token,result});}catch{await portal.call('finish',{job_id:command.id,lease:command.lease_token,outcome:'failed',error:'Provider command failed; verify licence, credentials and connection'});} }
-  if(connected){const job=jobs.outbound;if(job){const allowed=await portal.call('begin',{job_id:job.id,lease:job.lease_token});if(allowed.allowed){try{const sent=await evolution.send(job);await portal.call('finish',{job_id:job.id,lease:job.lease_token,outcome:'sent',provider_id:sent.id});}catch(error){await portal.call('finish',{job_id:job.id,lease:job.lease_token,outcome:error.retryable?'retry':'uncertain',error:error.retryable?'Provider rate limit; delayed retry':'Delivery outcome unknown; review before retry'});}}}}
+  if(connected&&jobs.outbound)await dispatch(jobs.outbound);
   const inbound=jobs.inbound;
-  if(inbound){try{const reply=await runAgent(inbound,{portal,config,fetchImpl});if(reply)await portal.call('reply',{job_id:inbound.id,lease:inbound.lease_token,text:reply});await portal.call('finish',{job_id:inbound.id,lease:inbound.lease_token,outcome:'done'});}catch{health.ai_error_at=new Date().toISOString();await portal.call('tool',{job_id:inbound.id,lease:inbound.lease_token,name:'handover',args:{reason:'AI processing failed; receptionist assistance required'}}).catch(()=>{});await portal.call('finish',{job_id:inbound.id,lease:inbound.lease_token,outcome:'failed',error:'AI processing failed'});} }
+  if(inbound){try{const reply=await runAgent(inbound,{portal,config,fetchImpl});if(reply)await portal.call('reply',{job_id:inbound.id,lease:inbound.lease_token,text:reply});await portal.call('finish',{job_id:inbound.id,lease:inbound.lease_token,outcome:'done'});if(reply&&connected){const next=await portal.call('claim',{kind:'outbound',allow_scheduled:config.schedulerAllowed,allow_replies:config.agentAllowed});if(next)await dispatch(next);}}catch{health.ai_error_at=new Date().toISOString();await portal.call('tool',{job_id:inbound.id,lease:inbound.lease_token,name:'handover',args:{reason:'Assistant processing failed; receptionist assistance required'}}).catch(()=>{});await portal.call('finish',{job_id:inbound.id,lease:inbound.lease_token,outcome:'failed',error:'Assistant processing failed'});} }
 
  }catch{logger.error('Agent cycle failed; durable jobs remain in the portal.');}finally{running=false;}}
  return {tick,health:()=>({running,...health}),start(){const timer=setInterval(tick,config.pollMs);tick();return ()=>clearInterval(timer);}};

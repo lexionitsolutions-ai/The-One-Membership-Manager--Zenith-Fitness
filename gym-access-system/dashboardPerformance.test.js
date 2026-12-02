@@ -20,7 +20,7 @@ test('operational pages load only their own tables and retain role checks',async
  try{
   const login=await fetch(base+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'qa@example.com',password:'qa-only'})});
   const headers={Cookie:login.headers.get('set-cookie').split(';')[0]};
-  const membership=['members','memberships','payments','membership_plans','whatsapp_templates'];
+  const membership=['members','memberships','payments','membership_plans','pending_case_removals','whatsapp_templates'];
   for(const currentRole of ['admin','receptionist']){
    role=currentRole;
    for(const [page,tables] of Object.entries({admissions:membership,renewals:membership,renewed:membership,enquiries:['enquiries'],pt:[...membership,'pt_contracts','pt_payments','pt_trainers']})){

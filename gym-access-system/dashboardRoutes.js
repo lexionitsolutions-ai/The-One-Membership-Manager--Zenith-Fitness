@@ -192,11 +192,11 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
       const parameterSelection=staff.role==='admin'?parameterFilter(req.query):undefined;
       const page = String(req.query.page || 'all');
       const sections = {
-        admissions:['members','memberships','payments','membership_plans'],
-        renewals:['members','memberships','payments','membership_plans'],
-        renewed:['members','memberships','payments','membership_plans'],
+        admissions:['members','memberships','payments','membership_plans','pending_case_removals'],
+        renewals:['members','memberships','payments','membership_plans','pending_case_removals'],
+        renewed:['members','memberships','payments','membership_plans','pending_case_removals'],
         enquiries:['enquiries'],
-        pt:['members','memberships','payments','membership_plans','pt_contracts','pt_payments','pt_trainers'],
+        pt:['members','memberships','payments','membership_plans','pt_contracts','pt_payments','pt_trainers','pending_case_removals'],
       };
       const selected = staff.role==='trainer'?undefined:sections[page];
       const needed = table => !selected || selected.includes(table);
@@ -209,6 +209,7 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
       ];
       if (staff.role !== 'trainer') tasks.push(
         load('memberships', 'id,member_id,plan_id,kind,start_date,end_date,status,final_amount,historical_charge,opening_paid_amount,accounting_verified,purchased_at').then(x => { data.memberships = x; }),
+        load('pending_case_removals','id,membership_id,pt_contract_id,member_id,charge,paid_amount,outstanding,end_date,reason,removed_at,removed_by_name').then(x=>{data.pendingCaseRemovals=x;}).catch(e=>{if(!e.schemaMissing)throw e;data.pendingCasesSetupRequired=true;}),
         load('payments', 'id,membership_id,amount,kind,payment_mode,paid_at').then(x => { data.payments = x; }),
         load('membership_plans', 'id,name,code,duration_days').then(x => { data.plans = x; }),
         load('enquiries','id,full_name,phone,email,address,source,interested_plan,status,lead_status,follow_up_date,next_follow_up_date,notes,remark,needs_review,created_at').then(x=>{data.enquiries=x;data.enquirySetupRequired=false;}).catch(async error=>{
@@ -421,6 +422,13 @@ function createDashboardRouter({ fetchImpl = fetch, secondaryOptions = {},sessio
       const {requestId,...payload}=req.body;
       const result=await request('/rest/v1/rpc/submit_gym_form',{method:'POST',token:session.accessToken,body:{target_gym:staff.gym_id,request_uuid:uuid(requestId),payload}});res.json({id:result.membershipId});
     }catch(e){if(e.schemaMissing)e.message='Run the management and direct-forms setup SQL before saving records.';next(e);}
+  });
+  router.post('/pending-cases/remove',async(req,res,next)=>{
+    try{const {staff,session}=await authenticated(req);requireRole(staff,['admin','receptionist']);
+      const b=req.body;
+      if(!['membership','pt'].includes(b.case_type)||(b.expected_amount!==null&&(typeof b.expected_amount!=='number'||!Number.isFinite(b.expected_amount)||b.expected_amount<=0))||typeof (b.reason??'')!=='string'||(b.reason||'').length>1000)throw Object.assign(new Error('Choose a pending case with a valid amount and a reason within 1000 characters.'),{status:400});
+      res.json(await request('/rest/v1/rpc/remove_pending_case',{method:'POST',token:session.accessToken,body:{target_gym:staff.gym_id,case_type:b.case_type,case_id:uuid(b.case_id),expected_amount:b.expected_amount,removal_reason:(b.reason||'').trim()}}));
+    }catch(e){if(e.schemaMissing){e.status=503;e.message='Run the pending_case_removals migration before removing pending cases.';}next(e);}
   });
   router.post('/payments',async(req,res,next)=>{
     try{const {staff,session}=await authenticated(req);requireRole(staff,['admin','receptionist']);

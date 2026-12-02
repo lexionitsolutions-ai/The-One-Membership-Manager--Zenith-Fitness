@@ -19,6 +19,8 @@ function buildDashboard(data, { role, days = 30, now = new Date(), from, to,para
   const previousStart = new Date(start.getTime() - days * DAY);
   const memberships = data.memberships || [];
   const members = data.members || [];
+  const removedMemberships=new Set((data.pendingCaseRemovals||[]).map(r=>r.membership_id).filter(Boolean));
+  const removedPT=new Set((data.pendingCaseRemovals||[]).map(r=>r.pt_contract_id).filter(Boolean));
   const ptMemberIds=new Set(members.filter(isPersonalTraining).map(m=>m.id));
   const gymPeriods=memberships.filter(m=>!ptMemberIds.has(m.member_id));
   const attendance = data.attendance || [];
@@ -40,7 +42,7 @@ function buildDashboard(data, { role, days = 30, now = new Date(), from, to,para
   const paidByMembership = new Map();
   for (const p of ledgerPayments.filter(p => new Date(p.paid_at) <= now)) paidByMembership.set(p.membership_id, (paidByMembership.get(p.membership_id) || 0) + signed(p));
   const balances = memberships.filter(m => m.status === 'confirmed' && m.accounting_verified !== false).map(m => ({ ...m, outstanding: Math.max(0, Number(m.final_amount ?? m.historical_charge) - Number(m.opening_paid_amount || 0) - (paidByMembership.get(m.id) || 0)) }));
-  const pending = balances.reduce((sum, m) => sum + m.outstanding, 0)+ptBalances.reduce((s,p)=>s+p.outstanding,0);
+  const pending = balances.filter(m=>!removedMemberships.has(m.id)).reduce((sum, m) => sum + m.outstanding, 0)+ptBalances.filter(p=>!removedPT.has(p.id)).reduce((s,p)=>s+p.outstanding,0);
   const periodAmounts=m=>m.accounting_verified===false||m.final_amount==null&&m.historical_charge==null?{paid_amount:null,outstanding:null}:{paid_amount:Number(m.opening_paid_amount||0)+(paidByMembership.get(m.id)||0),outstanding:Math.max(0,Number(m.final_amount??m.historical_charge)-Number(m.opening_paid_amount||0)-(paidByMembership.get(m.id)||0))};
   const next7 = dateKey(new Date(dayStart.getTime() + 7 * DAY));
   // A member with a later confirmed renewal is not due on an older period.
@@ -82,9 +84,11 @@ function buildDashboard(data, { role, days = 30, now = new Date(), from, to,para
     result.monthlyTarget={month:targetMonth,asOf:today,salesGoal:500000,renewalsGoal:60,admissionsGoal:80,ptGoal:10,ptAchieved:targetPT,ptRemaining:Math.max(0,10-targetPT),salesAchieved:targetSales,renewalsAchieved:targetRenewals,admissionsAchieved:targetAdmissions,salesRemaining:Math.max(0,500000-targetSales),renewalsRemaining:Math.max(0,60-targetRenewals),admissionsRemaining:Math.max(0,80-targetAdmissions)};
     result.weeklyAttendance=buildAttendanceReport(data,now);
     const legacyPT=memberships.filter(m=>ptMemberIds.has(m.member_id)).map(m=>({...enrich(m),...periodAmounts(m),total_amount:m.final_amount??m.historical_charge,plan_name:(data.plans||[]).find(p=>p.id===m.plan_id)?.name||'Historical PT',trainer_name:'Not recorded',package:'legacy',legacy_membership:true,...(m.status==='cancelled'?{outstanding:0}:{})}));
-    result.personalTraining=[...ptBalances.map(enrich),...legacyPT];
-    result.legacyPTBalances=balances.filter(m=>ptMemberIds.has(m.member_id)&&m.outstanding>0).map(enrich);
-    result.metrics.ptPending=result.personalTraining.filter(p=>p.status!=='cancelled').reduce((s,p)=>s+Number(p.outstanding||0),0);
+    result.personalTraining=[...ptBalances.map(enrich),...legacyPT].map(c=>({...c,pending_removed:c.legacy_membership?removedMemberships.has(c.id):removedPT.has(c.id)}));
+    result.removedPendingCases=(data.pendingCaseRemovals||[]).map(enrich).map(r=>({...r,case_type:r.pt_contract_id||ptMemberIds.has(r.member_id)?'Personal Training':'Membership'})).sort((a,b)=>String(b.removed_at).localeCompare(String(a.removed_at)));
+    result.pendingCasesSetupRequired=Boolean(data.pendingCasesSetupRequired);
+    result.legacyPTBalances=balances.filter(m=>ptMemberIds.has(m.member_id)&&!removedMemberships.has(m.id)&&m.outstanding>0).map(enrich);
+    result.metrics.ptPending=result.personalTraining.filter(p=>p.status!=='cancelled'&&!p.pending_removed).reduce((s,p)=>s+Number(p.outstanding||0),0);
     result.reviewMembers=buildMemberReviews(data,today);
     const anchor=new Date(range.to+'T12:00:00Z');
     const weekStart=dateKey(new Date(new Date(range.to+'T00:00:00+05:30').getTime()-((anchor.getUTCDay()+6)%7)*DAY));
@@ -107,13 +111,14 @@ function buildDashboard(data, { role, days = 30, now = new Date(), from, to,para
     };
     Object.assign(result.metrics, { revenue, previousRevenue, revenueChange: previousRevenue ? (revenue - previousRevenue) / Math.abs(previousRevenue) * 100 : null, pending, newMembers: members.filter(m => inRange(m.created_at, start, end)).length });
     result.renewals = due.sort((a,b) => a.end_date.localeCompare(b.end_date)).map(enrich);
-    result.balances = balances.filter(m => !ptMemberIds.has(m.member_id)&&m.outstanding > 0).sort((a,b) => b.outstanding-a.outstanding).map(enrich);
+    result.balances = balances.filter(m => !ptMemberIds.has(m.member_id)&&!removedMemberships.has(m.id)&&m.outstanding > 0).sort((a,b) => b.outstanding-a.outstanding).map(enrich);
     result.payments = currentPayments.sort((a,b) => new Date(b.paid_at)-new Date(a.paid_at)).map(p => ({ ...p, member_name: p.member_name || lookup.get(memberships.find(m => m.id === p.membership_id)?.member_id)?.full_name || 'Unknown member' }));
     result.allPayments = payments.filter(p=>new Date(p.paid_at)<=now).sort((a,b)=>new Date(b.paid_at)-new Date(a.paid_at)).map(p=>({...p,member_name:p.member_name||lookup.get(memberships.find(m=>m.id===p.membership_id)?.member_id)?.full_name||'Unknown member',...cashbookEntry(p,data)}));
-    result.memberships = gymPeriods.map(m => {const plan=(data.plans||[]).find(p=>p.id===m.plan_id)||{};return {...enrich(m),...periodAmounts(m),plan_name:plan.name||'Historical plan',package_group:packageGroup(m,plan), final_amount:m.final_amount??m.historical_charge};});
+    result.memberships = gymPeriods.map(m => {const plan=(data.plans||[]).find(p=>p.id===m.plan_id)||{};return {...enrich(m),...periodAmounts(m),pending_removed:removedMemberships.has(m.id),plan_name:plan.name||'Historical plan',package_group:packageGroup(m,plan), final_amount:m.final_amount??m.historical_charge};});
     result.renewalSchedule=[...latest.values()].filter(m=>!ptMemberIds.has(m.member_id)&&!archived.has(m.member_id)).map(m=>{const plan=(data.plans||[]).find(p=>p.id===m.plan_id)||{};return{...enrich(m),...periodAmounts(m),phone:lookup.get(m.member_id)?.phone,expiry_month:m.end_date.slice(0,7),plan_name:plan.name||'Historical plan',package_group:packageGroup(m,plan)};}).sort((a,b)=>a.end_date.localeCompare(b.end_date));
     result.plans = data.plans || [];
     result.metrics.unreconciledPeriods = memberships.filter(m=>m.accounting_verified===false).length;
+    result.metrics.pendingUnreconciledPeriods = memberships.filter(m=>m.accounting_verified===false&&!removedMemberships.has(m.id)).length;
     result.monthlySales = [...new Set([...payments.map(p=>dateKey(p.paid_at).slice(0,7)), ...(data.expenses||[]).map(e=>e.expense_date.slice(0,7)), ...memberships.map(m=>m.start_date.slice(0,7))])].sort().reverse().map(month=>{
       const monthlyPayments=payments.filter(p=>dateKey(p.paid_at).startsWith(month)&&new Date(p.paid_at)<=now);
       const collections=monthlyPayments.reduce((s,p)=>s+signed(p),0);

@@ -11,6 +11,13 @@ test('Evolution Go 0.7.3 adapter uses instance apikey, send/text and caller-supp
  assert.equal((await e.send({phone:'919999999999',body:'Hello',provider_id:'durable-id'})).id,'provider-id');
  assert.ok(calls[0].url.endsWith('/send/text'));assert.equal(calls[0].opts.headers.apikey,'i'.repeat(40));assert.deepEqual(JSON.parse(calls[0].opts.body),{number:'919999999999',text:'Hello',id:'durable-id',delay:0,formatJid:true});
 });
+
+test('a connected provider socket is not a paired WhatsApp login',async()=>{
+ for(const loggedIn of [false,true]){
+  const e=new Evolution(config(base),async()=>Response.json({data:{Connected:true,LoggedIn:loggedIn}}));
+  assert.deepEqual(await e.status(),{connected:loggedIn,loggedIn});
+ }
+});
 test('webhooks ignore groups and history; direct messages and receipts are normalized',()=>{
  const event={event:'Message',data:{Info:{Chat:'919999999999@s.whatsapp.net',ID:'m1',IsFromMe:false},Message:{conversation:'Hello'}}};
  assert.deepEqual(normalize(event),{type:'message',phone:'919999999999',id:'m1',text:'Hello',unsupported:false,fromMe:false});

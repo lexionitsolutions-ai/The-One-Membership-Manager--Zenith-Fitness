@@ -4,7 +4,7 @@ class Evolution{
   const response=await this.fetch(this.config.evolutionUrl+path,{method,headers:{apikey:admin?this.config.globalKey:this.config.instanceKey,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
   const data=await response.json();if(!response.ok)throw Object.assign(new Error('Evolution Go returned '+response.status),{status:response.status,retryable:response.status===429});return data;
  }
- async status(){const data=await this.call('/instance/status');const s=data.data||data;return {connected:s.Connected===true||s.connected===true,loggedIn:s.LoggedIn===true||s.loggedIn===true};}
+ async status(){const data=await this.call('/instance/status');const s=data.data||data;const loggedIn=s.LoggedIn===true||s.loggedIn===true;return {connected:loggedIn&&(s.Connected===true||s.connected===true),loggedIn};}
  async command(action){
   if(action==='connect'){
    const all=await this.call('/instance/all',{admin:true});const list=Array.isArray(all)?all:all.data||all.instances||[];

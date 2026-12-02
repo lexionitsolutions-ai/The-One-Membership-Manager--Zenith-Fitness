@@ -33,3 +33,9 @@ Navigation renders a compatible cached screen immediately, including while it re
 A single read-only local benchmark against the gym's live database measured the full-report path at 3,752 ms (36 requests, including 8 attendance-page requests), Pending Amounts at 1,190 ms (13 requests and no attendance), and the background working-screen bundle at 1,595 ms (21 requests and no attendance). These are server-request samples, not a guarantee of browser load times. The benchmark made GET requests only and did not change gym records. Rendered internal screens also skip the unused 30/90-day chart series, while the legacy full-report response retains it.
 
 No database migration is required for this performance fix. Deploy the application and versioned dashboard assets together, then reload the portal once.
+
+## Converted enquiries and old-member follow-ups
+
+Converted enquiries are excluded from every Follow-ups view, including All leads, date filters and counts. Their history remains under Enquiries > Converted, where the update button is hidden to avoid accidentally reopening an admitted member as a prospect. The Old Gym Members follow-up filter shows scheduled member reviews independently of enquiry conversion. A member can therefore leave prospect follow-ups after admission and still appear in retention follow-ups once their membership expires and a review is scheduled.
+
+Existing confirmed admissions can be reconciled by normalized phone within the same gym using the checked enquiry-follow-up RPC. This records Admission Done/converted and preserves conversation history; clear both follow-up date fields on converted matches. Existing member review records must remain unchanged. The admission-conversion SQL migration remains necessary for database-triggered conversion of future admissions.

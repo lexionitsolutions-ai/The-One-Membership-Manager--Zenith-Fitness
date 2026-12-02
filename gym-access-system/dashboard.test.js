@@ -303,7 +303,8 @@ test('all dashboard page templates render across roles, including empty and esca
   assert.equal(vm.runInContext('leadMatches(lead,"Overdue","2026-10-27")',context),false);
   vm.runInContext('lead.lead_status="Admission Done"',context);
   assert.equal(vm.runInContext('leadMatches(lead,"Today","2026-10-27")',context),false);
-  assert.equal(vm.runInContext('leadMatches(lead,"Admission Done","2026-10-27")',context),true);
+  assert.equal(vm.runInContext('leadMatches(lead,"Admission Done","2026-10-27")',context),false);
+  assert.equal(vm.runInContext('leadMatches(lead,"All leads","2026-10-27")',context),false);
   context.lead.phone='9000000000';assert.match(vm.runInContext('leadWhatsApp(lead)',context),/^https:\/\/wa.me\/91/);
 });
 

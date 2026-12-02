@@ -128,3 +128,20 @@ test('dashboard supplies full contact history to admin and reception across repo
   role='trainer';const before=queries.length;const data=await(await fetch(base+'/dashboard',{headers})).json();assert.equal(data.reviewMembers,undefined);assert.equal(queries.length,before);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test('converted admissions stay out of every enquiry follow-up view while scheduled old-member reviews remain',()=>{
+ const data={today:'2026-12-02',enquiries:[{id:'pending-lead',full_name:'Pending Lead',status:'new',lead_status:'Pending',follow_up_date:'2026-12-02'},{id:'converted',full_name:'Admitted Member',status:'converted',lead_status:'Pending',follow_up_date:'2026-12-02'},{id:'legacy-converted',full_name:'Legacy Admission',status:'contacted',lead_status:'Admission Done',next_follow_up_date:'2026-12-02'}],reviewMembers:[review('old-member',{member_name:'Admitted Member',next_follow_up_date:'2026-12-02'}),review('returned',{returned:true,next_follow_up_date:'2026-12-02'})]};
+ const page=browser(data);page.state.page='leads';
+ assert.deepEqual(Array.from(page.run('leadManagerItems(state.data).map(r=>r.id)')),['pending-lead','review:old-member']);
+ for(const bucket of ['Today','All Pending','All leads']){
+  page.state.filters.leads={leadBucket:bucket};
+  assert.deepEqual(Array.from(page.run('leadManagerRows(state.data).map(r=>r.id)')).sort(),['pending-lead','review:old-member'].sort());
+ }
+ page.state.filters.leads={leadBucket:'Old Gym Members'};
+ assert.deepEqual(Array.from(page.run('leadManagerRows(state.data).map(r=>r.id)')),['review:old-member']);
+ page.state.filters.leads.leadDate='2026-12-02';
+ assert.deepEqual(Array.from(page.run('leadManagerRows(state.data).map(r=>r.id)')),['review:old-member']);
+ assert.equal(page.run("leadStatus(state.data.enquiries[1])"),'Admission Done');
+ assert.ok(!page.run('leadActions(state.data.enquiries[1])').includes('data-edit-enquiry'));
+ assert.ok(page.run('leadActions(state.data.enquiries[1])').includes('History'));
+});

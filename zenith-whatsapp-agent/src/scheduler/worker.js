@@ -5,7 +5,7 @@ function worker({portal,evolution,config,fetchImpl=fetch,logger=console,spool}){
  try{
   let incomingBacklog=0;if(spool){const transport=await spool.drain(portal);incomingBacklog=transport.remaining;health.incoming_backlog=transport.remaining;}
   let connected=false;try{const status=await evolution.status();connected=status.connected;health.whatsapp=status;health.evolution=true;}catch{health.evolution=false;health.whatsapp={connected:false};}
-  if(Date.now()-lastHeartbeat>=60000){await portal.call('heartbeat',{health:{...health,agent:true,scheduler:config.schedulerAllowed,ai_configured:!!(config.aiKey&&config.aiModel)}});lastHeartbeat=Date.now();}
+  if(Date.now()-lastHeartbeat>=60000){await portal.call('heartbeat',{health:{...health,agent:true,scheduler:config.schedulerAllowed,reply_mode:config.replyMode,ai_configured:!!(config.aiKey&&config.aiModel)}});lastHeartbeat=Date.now();}
   if(incomingBacklog)return;
   const jobs=await portal.call('poll',{connected,agent:config.agentAllowed,scheduled:config.schedulerAllowed})||{};
   const command=jobs.command;

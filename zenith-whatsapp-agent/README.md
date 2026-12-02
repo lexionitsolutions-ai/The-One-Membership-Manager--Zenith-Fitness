@@ -6,7 +6,17 @@ An independently deployed Node.js 24 service for the existing Zenith portal. The
 
 An OCI Always Free AMD Micro host in Mumbai was deployed on 2 December 2026 after both A1 allocation requests were rejected for capacity. The agent, Evolution Go and both provider PostgreSQL databases pass process health checks. The production portal integration secret is configured, the WhatsApp migration is applied to the existing Supabase project, and all ten new tables have RLS with browser-role access denied. An encrypted provider backup was created and copied off the host with its checksum verified.
 
-No runtime licence was purchased or activated, no WhatsApp account was paired, no AI key/model was configured, and production outreach remains disabled. Provider/AI integration tests use mocks. A secondary-number acceptance run is mandatory before production approval. Process health does not mean the agent is ready to answer customers.
+Evolution Go requires free community activation (https://docs.evolutionfoundation.com.br/licensing); activation and WhatsApp pairing are still pending. Production outreach remains disabled. Process health does not mean the agent is ready to answer customers. Provider integration tests use mocks; a restricted-number acceptance run is mandatory before production approval.
+
+## Free guided assistant
+
+Set `REPLY_MODE=guided` to use fixed menus and authorised backend tools, like the Sports Center assistant. No AI account, API key, model or AI spend is required. The optional `ai` mode remains available only when explicitly configured.
+
+The menu covers membership prices, timings, location, facilities, PT, joining enquiries, callback requests, trial slots and reception. Facts come from current approved portal knowledge; missing facts refer to reception. English, Marathi and Hindi menus are available; detailed workflow prompts currently use English. Unknown free-form questions return the menu rather than guessing an answer.
+
+Joining uses `Name: ...` and `Service: Gym / Zumba / Personal Training / Happy Hours / Other`. The backend identifies the phone, prevents duplicate enquiries and prevents members from being added as prospects. `Callback: YYYY-MM-DD HH:MM` saves a future India-time callback request within 90 days; it does not itself schedule an outbound WhatsApp reminder. `Trial: slot-ID` validates current availability and confirms only a saved booking. `YES FOLLOW UPS` records explicit permission; asking a question or creating an enquiry does not imply consent. Reception schedules approved follow-up templates through the existing portal.
+
+STOP, refusal, human takeover, knowledge expiry, test allowlist, emergency stop and persistent message gaps retain their existing backend gates. Choosing reception or sending sensitive/payment/medical requests pauses automation for receptionist review. Manual receptionist response is required after takeover. Menus also require at least one current approved knowledge record so they retain the existing version/expiry protection. Nothing enables sending during deployment.
 
 ## Verified upstream facts (2 December 2026)
 

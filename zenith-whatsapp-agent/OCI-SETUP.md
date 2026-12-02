@@ -45,7 +45,7 @@ After this, routine control is inside Zenith's WhatsApp Management page. Licence
 
 Evolution Go, the provider database and webhook listener are private. Published diagnostic/manager ports bind only 127.0.0.1. Docker-published ports can bypass UFW, so never change these bindings to 0.0.0.0 merely to make QR setup convenient. All agent-to-portal traffic uses authenticated HTTPS. There is no Supabase service-role key on this host.
 
-Set the existing cloud/AI account budgets and check usage; the scripts do not create paid monitoring. OCI eligibility, licence cost and AI billing are separate. The target infrastructure cost is zero within verified remaining free allowances; this is not a price guarantee.
+The owner selected `REPLY_MODE=guided`: no AI account/key or AI billing is needed. Evolution's self-hosted community activation is free (https://docs.evolutionfoundation.com.br/licensing). OCI eligibility and remaining free allowances must still be checked; infrastructure cost is not guaranteed. The scripts do not create paid monitoring. If optional AI mode is ever requested, approve its provider and spending limit separately before enabling it.
 
 Keep encrypted backups off the VM. A reboot/crash restarts containers through restart policies; a reclaimed/lost VM requires restoring onto another host. A WhatsApp logout may require re-pairing. A failed app deployment can restore the previous agent image without erasing volumes. See README for commands.
 

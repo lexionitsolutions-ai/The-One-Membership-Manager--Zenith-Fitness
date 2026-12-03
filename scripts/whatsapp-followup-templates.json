@@ -1,10 +1,10 @@
 [
   {
     "topic": "automation:trial_reminders",
-    "body": "{\"reception_trial_date\":\"next_follow_up_date or follow_up_date\",\"day_before\":\"09:00 Asia/Kolkata\",\"trial_day\":\"06:00 Asia/Kolkata\",\"date_only\":true,\"catch_up\":\"today reminder; yesterday attendance check\",\"skip_sundays\":true}"
+    "body": "{\"reception_trial_date\":\"next_follow_up_date or follow_up_date\",\"day_before\":\"09:00 Asia/Kolkata\",\"trial_day\":\"06:00 Asia/Kolkata\",\"after_trial\":\"09:00 Asia/Kolkata next day\",\"date_only\":true,\"skip_sundays\":true}"
   },
   {
     "topic": "offer:ZENITH2027",
-    "body": "Hi {{member_name}}! 💙\n\n*Thinking about rejoining Zenith Fitness?* We’d love to see you again!\n\nWe’ve upgraded our facilities and have an exciting offer for you:\n\n🎁 *Flat ₹500 OFF a membership of 3 months or longer*\n*Code: ZENITH2027*\n\nShow this message at the reception counter. This old-member offer is valid for *3 days after you receive this message*.\n\nReply *YES* if you’d like to renew. Our reception desk will contact you and help you get started again.\n\nReply STOP to stop automated messages."
+    "body": "Hi {{member_name}}! 💙\n\n*Thinking about rejoining Zenith Fitness?* We’d love to see you again!\n\nWe’ve upgraded our facilities and have an exciting offer for you:\n\n🎁 *Flat ₹500 OFF a membership of 3 months or longer*\n*Code: ZENITH2027*\n\nShow this message at the reception counter. This old-member offer is valid for *3 days after you receive this message*.\n\nReply *YES* if you’d like to renew. Our reception desk will contact you and help you get started again."
   }
 ]

@@ -58,28 +58,31 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
    if(await memberByPhone(gym,p))continue;
    const c=await contact(gym,p,e.full_name);if(!c.consent_at){blocked.consent++;continue;}trialJobs+=await queueTrial(gym,c,date,{type:'enquiry',id:e.id},now);
   }
-  const bulk=config.details.bulk_offer,bulkOn=!!(bulk?.enabled&&/^\d{4}-\d{2}-\d{2}$/.test(bulk.from||'')&&/^\d{4}-\d{2}-\d{2}$/.test(bulk.through||''));
-  const inBulk=date=>bulkOn&&date>=bulk.from&&date<=bulk.through;
-  const reviews=await all('member_reviews',gym,{or:`(next_follow_up_date.in.(${today},${yesterday}),return_date.in.(${today},${yesterday})${bulkOn?`,and(next_follow_up_date.gte.${bulk.from},next_follow_up_date.lte.${bulk.through}),and(return_date.gte.${bulk.from},return_date.lte.${bulk.through})`:''})`});
+  const bulk=config.details.bulk_offer,bulkPending=bulk?.enabled&&!bulk.prepared_at;
+  const bulkByExpiry=!!(bulkPending&&bulk.mode==='expiry_months'&&bulk.months?.length&&bulk.months.every(m=>/^\d{4}-\d{2}$/.test(m)));
+  const bulkByDate=!!(bulkPending&&/^\d{4}-\d{2}-\d{2}$/.test(bulk.from||'')&&/^\d{4}-\d{2}-\d{2}$/.test(bulk.through||''));
+  const inBulk=r=>bulkByExpiry?bulk.months.includes(r.expiry_month):bulkByDate&&r.next_follow_up_date>=bulk.from&&r.next_follow_up_date<=bulk.through;
+  const reviews=await all('member_reviews',gym,bulkByExpiry?{}:{or:`(next_follow_up_date.in.(${today},${yesterday}),return_date.in.(${today},${yesterday})${bulkByDate?`,and(next_follow_up_date.gte.${bulk.from},next_follow_up_date.lte.${bulk.through}),and(return_date.gte.${bulk.from},return_date.lte.${bulk.through})`:''})`});
   const ids=[...new Set(reviews.map(r=>r.member_id))];
-  if(ids.length){
-   const [members,memberships,reserved]=await Promise.all([all('members',gym,{id:'in.('+ids.join(',')+')'}),all('memberships',gym,{member_id:'in.('+ids.join(',')+')',status:'eq.confirmed'}),all('reserved_device_ids',gym)]);
-   const due=buildMemberReviews({gymId:gym,members,memberships,memberReviews:reviews,reserved_devices:reserved},today).filter(r=>!r.returned&&([today,yesterday].includes(r.next_follow_up_date)||inBulk(r.next_follow_up_date))&&!['Not Interested','Wrong Number'].includes(r.review_status));
+  if(ids.length||bulkByExpiry){
+   const [members,memberships,reserved]=await Promise.all([all('members',gym,bulkByExpiry?{}:{id:'in.('+ids.join(',')+')'}),all('memberships',gym,{...(bulkByExpiry?{}:{member_id:'in.('+ids.join(',')+')'}),status:'eq.confirmed'}),all('reserved_device_ids',gym)]);
+   const due=buildMemberReviews({gymId:gym,members,memberships,memberReviews:reviews,reserved_devices:reserved},today).filter(r=>!r.returned&&([today,yesterday].includes(r.next_follow_up_date)||inBulk(r))&&!['Not Interested','Wrong Number'].includes(r.review_status));
    const k=await knowledge(gym,'offer:'+CODE);
    const processedPhones=new Set();
    for(const r of due){
-    if(now>=Date.parse(at(today,20)))continue;
+    if(now>=Date.parse(at(today,20))&&!inBulk(r))continue;
     const p=phone(r.phone);if(!p||!k||processedPhones.has(p))continue;const c=await contact(gym,p,r.member_name);
     if(c.opted_out||c.human_takeover||c.sales_refused){blocked.stopped++;continue;}if(!c.consent_at){blocked.consent++;continue;}
     const key=`rejoin:${CODE}:${r.id}:${r.next_follow_up_date}`;
     if((await rows('wa_jobs',gym,{dedupe_key:'eq.'+key,limit:'1'})).length)continue;
     if((await rows('wa_jobs',gym,{contact_id:'eq.'+c.id,'payload->>offer_code':'eq.'+CODE,status:'in.(pending,claimed,sending)',limit:'1'})).length)continue;
     const recent=await offerFor(gym,c);if(recent&&!recent.expired)continue;
-    const isBulk=inBulk(r.next_follow_up_date);
+    const isBulk=inBulk(r);
     await enqueue(gym,c.id,'member_review',offerText(r.member_name),new Date(now).toISOString(),isBulk?new Date(now+30*86400000).toISOString():at(today,20),key,{automation:'rejoin_offer',offer_code:CODE,offer_hours:HOURS,member_id:r.member_id,membership_id:r.id,review_id:r.review_id,source_date:r.next_follow_up_date,...(isBulk?{bulk_campaign:bulk.id}:{}),approved_knowledge:[{id:k.id,updated_at:k.updated_at}]});oldJobs++;processedPhones.add(p);
    }
   }
   const summary={scanned:true,day:today,trial_jobs:trialJobs,rejoin_jobs:oldJobs,blocked};
+  if(bulkPending){const [fresh]=await events(gym,'automation.followup_config',{id:'eq.'+config.id});if(fresh?.details.bulk_offer?.id===bulk.id)await database('wa_events',{method:'PATCH',params:{gym_id:'eq.'+gym,id:'eq.'+config.id},body:{details:{...fresh.details,bulk_offer:{...fresh.details.bulk_offer,prepared_at:new Date().toISOString(),queued_jobs:oldJobs}}}});}
   if(trialJobs||oldJobs||config.details.last_scan_day!==today)await database('wa_events',{method:'POST',body:{gym_id:gym,action:'automation.followup_scan',details:summary}});return summary;
  }
  async function eligible(gym,j){
@@ -88,8 +91,9 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
   const p=j.payload,today=dayOf(Date.now()),hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
   if(p.automation==='rejoin_offer'){
    if(!c.consent_at||!p.member_id||await active(gym,p.member_id))return false;
-   if(p.bulk_campaign){const [config]=await events(gym,'automation.followup_config',{limit:'1'});const bulk=config?.details.bulk_offer;if(!bulk?.enabled||bulk.id!==p.bulk_campaign||p.source_date<bulk.from||p.source_date>bulk.through)return false;}
-   const [r]=await rows('member_reviews',gym,{id:'eq.'+p.review_id});return !!r&&dueDate(r)===p.source_date&&!['Not Interested','Came Back & Renewed'].includes(r.status);
+   if(p.bulk_campaign){const [config]=await events(gym,'automation.followup_config',{limit:'1'});const bulk=config?.details.bulk_offer;if(!bulk?.enabled||bulk.id!==p.bulk_campaign)return false;if(bulk.mode==='expiry_months'){const [period]=await rows('memberships',gym,{id:'eq.'+p.membership_id,member_id:'eq.'+p.member_id,status:'eq.confirmed'});if(!period||!bulk.months?.includes(period.end_date.slice(0,7)))return false;}else if(p.source_date<bulk.from||p.source_date>bulk.through)return false;}
+   if(!p.review_id)return !!p.bulk_campaign;
+   const [r]=await rows('member_reviews',gym,{id:'eq.'+p.review_id});return !!r&&(p.bulk_campaign||dueDate(r)===p.source_date)&&!['Not Interested','Came Back & Renewed'].includes(r.status);
   }
   if(p.automation!=='trial_reminder'||hour<(p.phase==='trial_day'?6:9)||hour>=(p.phase==='trial_day'?22:20))return false;
   if(p.phase==='trial_day'&&p.trial_date!==today||p.phase==='day_before'&&p.trial_date!==shift(today,1)||p.phase==='after_trial'&&p.trial_date!==shift(today,-1))return false;

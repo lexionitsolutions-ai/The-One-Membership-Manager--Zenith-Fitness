@@ -9,17 +9,17 @@ function createGroupDelivery({database,rows,settings}){
   const d=row.details,s=await settings(gym);if(s.emergency_stop||!s.agent_enabled||Date.parse(d.expires_at)<=Date.now())return false;
   const [route]=await events(gym,'business.group_route',{id:'eq.'+d.route_id});
   const request=await store.request(gym,d.request_id);
-  return !!(route?.details.active&&route.details.jid===d.group_jid&&route.details.kinds?.includes('trial')&&request?.kind==='trial'&&request.status==='scheduled'&&Date.parse(request.details.arrival_at)>Date.now());
+  return !!(route?.details.active&&route.details.jid===d.group_jid&&route.details.kinds?.includes(request?.kind)&&((request?.kind==='trial'&&request.status==='scheduled'&&Date.parse(request.details.arrival_at||(request.details.trial_date+'T22:00:00+05:30'))>Date.now())||(request?.kind==='rejoin_interest'&&request.status==='pending')));
  }
  async function release(gym,d,lease){const [r]=await events(gym,'business.group_route',{id:'eq.'+d.route_id,'details->>lease':'eq.'+lease});if(r)await update(gym,r.id,{...r.details,lease:null,lease_until:null,last_send_at:new Date().toISOString()},{'details->>lease':'eq.'+lease});}
  return {
   async enqueue(gym,request,body){
-   if(request.kind!=='trial')return;
+   if(!['trial','rejoin_interest'].includes(request.kind))return;
    for(const route of await events(gym,'business.group_route')){
-    const r=route.details;if(!r.active||!r.kinds?.includes('trial')||!/^\d+(?:-\d+)?@g\.us$/.test(r.jid))continue;
-    const id=uuidFrom('zenith-trial-group:'+request.id+':'+r.jid);
+    const r=route.details;if(!r.active||!r.kinds?.includes(request.kind)||!/^\d+(?:-\d+)?@g\.us$/.test(r.jid))continue;
+    const id=uuidFrom((request.kind==='trial'?'zenith-trial-group:':'zenith-rejoin-group:')+request.id+':'+r.jid);
     if((await events(gym,'business.group_job',{id:'eq.'+id})).length)continue;
-    await database('wa_events',{method:'POST',ignore:true,params:{on_conflict:'id'},body:{id,gym_id:gym,contact_id:request.contact_id,action:'business.group_job',details:{status:'pending',route_id:route.id,group_jid:r.jid,group_name:r.name,request_id:request.id,body,expires_at:request.details.arrival_at,created_at:new Date().toISOString()}}});
+    await database('wa_events',{method:'POST',ignore:true,params:{on_conflict:'id'},body:{id,gym_id:gym,contact_id:request.contact_id,action:'business.group_job',details:{status:'pending',route_id:route.id,group_jid:r.jid,group_name:r.name,request_id:request.id,body,expires_at:request.kind==='trial'?(request.details.arrival_at||(request.details.trial_date+'T22:00:00+05:30')):new Date(Date.now()+86400000).toISOString(),created_at:new Date().toISOString()}}});
    }
   },
   async next(gym){

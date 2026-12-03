@@ -3,6 +3,7 @@ const {explicitStop,explicitRefusal}=require('./whatsappPolicy');
 const {createBusinessHandler,safeImage}=require('./whatsappBusiness');
 const {createBusinessStore}=require('./whatsappBusinessStore');
 const {createGroupDelivery}=require('./whatsappGroups');
+const {createFollowups}=require('./whatsappFollowups');
 const agentTools=new Set(['lookup_contact','approved_info','create_enquiry','schedule_callback','trial_slots','book_trial','not_interested','opt_out','handover','record_consent']);
 const failure=(message,status=400)=>Object.assign(new Error(message),{status});
 const uuid=v=>{if(typeof v!=='string'||!/^[-0-9a-f]{36}$/i.test(v))throw failure('Invalid reference');return v;};
@@ -29,7 +30,8 @@ function createWhatsappRouter({authenticated,requireRole,fetchImpl=fetch}){
  function enqueue(gym,c,kind,text,due,expiry,key,payload={}){return rpc('wa_enqueue',gym,{contact_uuid:c,message_kind:kind,message_body:text,due,expiry,unique_key:key,metadata:payload});}
  const businessStore=createBusinessStore({database,rows});
  const groupDelivery=createGroupDelivery({database,rows,settings});
- const business=createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,groupDelivery});
+ const followups=createFollowups({database,rows,settings,rpc,enqueue});
+ const business=createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,groupDelivery,followups});
  router.post('/integration/:operation',async(req,res,next)=>{try{
   const secret=process.env.WHATSAPP_AGENT_TOKEN,gym=process.env.OPEN_OPERATIONS_GYM_ID;
   if(!secret||secret.length<32||!gym)throw failure('WhatsApp integration is not configured',503);
@@ -39,9 +41,10 @@ function createWhatsappRouter({authenticated,requireRole,fetchImpl=fetch}){
   else if(op==='ingest'){if(typeof b.text!=='string'||typeof b.provider_id!=='string')throw failure('Invalid message');const image=safeImage(b.image);if(image)await businessStore.saveMedia(gym,phone(b.phone),b.provider_id,image);result=await rpc('wa_ingest',gym,{phone_number:phone(b.phone),provider_message_id:b.provider_id,message_body:b.text,from_me:b.from_me===true,unsupported_media:b.unsupported===true,explicit_stop:explicitStop(b.text),explicit_refusal:explicitRefusal(b.text),received_at:typeof b.received_at==='string'&&Number.isFinite(Date.parse(b.received_at))?b.received_at:new Date().toISOString()});}
   else if(op==='poll'){const command=await rpc('wa_claim',gym,{worker_kind:'command'}),inbound=b.agent!==false?await rpc('wa_claim',gym,{worker_kind:'inbound'}):null,outbound=b.connected===true?await rpc('wa_claim',gym,{worker_kind:'outbound',allow_scheduled:b.scheduled!==false,allow_replies:b.agent!==false}):null;result={command,inbound,outbound,...(b.groups===true&&b.connected===true?{group:await groupDelivery.next(gym)}:{})};}
   else if(op==='claim'){if(!['inbound','outbound','command'].includes(b.kind))throw failure('Invalid worker');result=await rpc('wa_claim',gym,{worker_kind:b.kind,allow_scheduled:b.allow_scheduled!==false,allow_replies:b.allow_replies!==false});}
-  else if(op==='begin')result={allowed:await rpc('wa_begin_send',gym,{job_id:uuid(b.job_id),lease:uuid(b.lease)})};
+  else if(op==='begin'){const j=await activeJob(gym,b);if(!await followups.eligible(gym,j)){await patch('wa_jobs',gym,j.id,{status:'cancelled',last_error:'Follow-up source, permission or booking changed'});result={allowed:false};}else result={allowed:await rpc('wa_begin_send',gym,{job_id:uuid(b.job_id),lease:uuid(b.lease)})};}
   else if(op==='finish'){if(!['done','sent','retry','failed','uncertain'].includes(b.outcome))throw failure('Invalid result');const [j]=b.outcome==='sent'?await rows('wa_jobs',gym,{id:'eq.'+uuid(b.job_id),lease_token:'eq.'+uuid(b.lease)}):[];result={saved:await rpc('wa_finish',gym,{job_id:uuid(b.job_id),lease:uuid(b.lease),outcome:b.outcome,provider_message_id:typeof b.provider_id==='string'?b.provider_id.slice(0,200):null,error_text:typeof b.error==='string'?b.error.slice(0,500):null})};if(result.saved&&j?.kind==='reply'&&j.payload?.handover_after_reply)await patch('wa_contacts',gym,j.contact_id,{human_takeover:true,handover_reason:'Staff assistance request saved; automated acknowledgement delivered'});}
   else if(op==='business')result=await business(gym,b);
+  else if(op==='followup-plan')result=await followups.plan(gym,{force:b.force===true});
   else if(op==='bootstrap'){const j=await activeJob(gym,b);const [identity,approved,messages,current]=await Promise.all([rpc('wa_tool',gym,{job_id:j.id,lease:j.lease_token,tool_name:'lookup_contact',args:{}}),rpc('wa_tool',gym,{job_id:j.id,lease:j.lease_token,tool_name:'approved_info',args:{}}),rows('wa_messages',gym,{contact_id:'eq.'+j.contact_id,order:'created_at.desc',limit:'12'}),business(gym,{...b,action:'flow'})]);result={identity,approved,messages:messages.reverse().map(m=>({direction:m.direction,body:m.body})),current};}
   else if(op==='group-next')result=await groupDelivery.next(gym);
   else if(op==='group-begin')result=await groupDelivery.begin(gym,{id:uuid(b.id),lease:uuid(b.lease)});
@@ -51,7 +54,7 @@ function createWhatsappRouter({authenticated,requireRole,fetchImpl=fetch}){
   else if(op==='reserve-ai'){if(!Number.isSafeInteger(b.tokens)||b.tokens<1||b.tokens>100000)throw failure('Invalid AI reservation');result={allowed:await rpc('wa_reserve_ai',gym,{reserve_tokens:b.tokens})};}
   else if(op==='reply'){const j=await activeJob(gym,b);if(j.kind!=='inbound'||!j.payload?.approved_knowledge?.length||typeof b.text!=='string'||b.text.length<1||b.text.length>1200)throw failure('Invalid reply');const [c]=await rows('wa_contacts',gym,{id:'eq.'+j.contact_id});if(b.payment_qr===true&&(await businessStore.flow(gym,j.contact_id)).stage!=='payment')throw failure('Payment request is not active');result={id:await enqueue(gym,j.contact_id,'reply',b.text,new Date().toISOString(),new Date(Date.now()+30*60000).toISOString(),'reply:'+j.id,{approved_knowledge:j.payload?.approved_knowledge||[],...(b.payment_qr===true?{payment_qr:true}:{}),...(j.payload?.handover_after_reply?{handover_after_reply:true}:{})})};}
   else if(op==='command-result'){const j=await activeJob(gym,b);if(j.kind!=='command'||JSON.stringify(b.result||{}).length>150000)throw failure('Invalid command result');const r=b.result||{};const safe={requested:r.requested===true,connected:r.connected===true,loggedIn:r.loggedIn===true,pairingRequired:r.pairingRequired===true,qrcode:typeof r.qrcode==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.qrcode)?r.qrcode:null};await patch('wa_jobs',gym,j.id,{payload:{...j.payload,result:safe}});result={saved:await rpc('wa_finish',gym,{job_id:j.id,lease:b.lease,outcome:'done'})};}
-  else if(op==='receipt'){if(typeof b.provider_id!=='string'||!['delivered','read','played'].includes(b.status))throw failure('Unsupported receipt');result={saved:await rpc('wa_receipt',gym,{message_id:b.provider_id,delivery:b.status})};}
+  else if(op==='receipt'){if(typeof b.provider_id!=='string'||!['delivered','read','played'].includes(b.status))throw failure('Unsupported receipt');result={saved:await rpc('wa_receipt',gym,{message_id:b.provider_id,delivery:b.status})};await followups.receipt(gym,b.provider_id,b.status);}
   else throw failure('Unsupported operation',404);
   res.json(result);
  }catch(e){next(e);}});
@@ -63,7 +66,7 @@ function createWhatsappRouter({authenticated,requireRole,fetchImpl=fetch}){
    rows('wa_jobs',gym,{order:'created_at.desc',limit:'200'}),rows('wa_callbacks',gym,{status:'eq.pending',order:'due_at.asc',limit:'100'}),
    rows('wa_trials',gym,{order:'created_at.desc',limit:'100'}),rows('wa_trial_slots',gym,{starts_at:'gt.'+new Date().toISOString(),order:'starts_at.asc',limit:'100'}),rows('wa_call_targets',gym,{target_date:'eq.'+new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),...(staff.role==='admin'?{}:{staff_id:'eq.'+staff.id})}),rpc('wa_overview',gym,{})
   ]);
-  const result={online:!!s.last_heartbeat&&Date.now()-new Date(s.last_heartbeat).getTime()<300000,settings:s,contacts,callbacks,trials,slots,targets,jobs:jobs.filter(j=>j.kind!=='command').map(({lease_token,payload,...j})=>j),counts};
+  const result={online:!!s.last_heartbeat&&Date.now()-new Date(s.last_heartbeat).getTime()<300000,settings:s,contacts,callbacks,trials,slots,targets,jobs:jobs.filter(j=>j.kind!=='command').map(({lease_token,payload,...j})=>({...j,workflow:payload?.automation||j.kind})),counts};
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const start=day+'T00:00:00+05:30',end=new Date(new Date(start).getTime()+86400000).toISOString();
   const [enquiryCalls,reviewCalls]=await Promise.all([

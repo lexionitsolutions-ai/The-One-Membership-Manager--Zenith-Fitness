@@ -15,10 +15,11 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  const business=(action,args={})=>portal.call('business',{job_id:job.id,lease:job.lease_token,action,...args});
  const current=initial.current;let flow=current.state||{};if(current.image)job={...job,payload:{...job.payload,image:current.image}};
  const save=state=>business('set-flow',{state}),info=topic=>approved.information.find(x=>x.topic===topic)?.information;
- const trialChoices=(days,name='')=>`${name?'Great, '+name+'! ':''}Come try Zenith with a *FREE one-day trial* 💙\n\nPick a day:\n`+days.map((day,i)=>`*${i+1}* ${new Date(day+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}`).join('\n')+'\n\nChoose an arrival between *6 AM and before 10 PM*. Trials run Monday–Saturday; no Sunday trials.';
+ const trialChoices=(days,name='')=>`${name?'Great, '+name+'! ':''}Come try Zenith with a *FREE one-day trial* 💙\n\nPick a day:\n`+days.map((day,i)=>`*${i+1}* ${new Date(day+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}`).join('\n')+'\n\nNo fixed trial time is needed. Trials run Monday–Saturday; no Sunday trials.';
  let catalog;try{catalog=JSON.parse(info('catalog')||'null');}catch{catalog=null;}
  const request=async(kind,data={})=>{const r=await business('request',{kind,data});if(!r.saved)throw Error('Request was not saved');return r;};
  const staff=async(kind='question')=>{await request(kind);return "Thank you for sharing this. I've saved your message for our team, and Rajvardhan will guide you if needed. 💙\n\nI'll leave this conversation for staff to review.";};
+ if(!flow.stage&&/^yes(?:[,! .]|$)/i.test(text)&&current.rejoin_offer){await request('rejoin_interest');return 'We’d love to welcome you back! 💙\n\nYour rejoining request has been sent to our reception team and Team Zenith. Our reception desk will contact you. Please show your *ZENITH2027* message at reception so the team can check its validity and eligible membership options.';}
  const cta='\n\nWould you like to experience Zenith first? Reply *8* for your FREE one-day trial, or *6* to explore joining. 💙';
  if(/^(?:not interested(?: in (?:joining|rejoining))?|no thanks|नको|इच्छुक नाही|दिलचस्पी नहीं)[.!\s]*$/iu.test(text)){await call('not_interested',{reason:text});return "Thank you for letting us know. We've stopped this sales follow-up. You're welcome to message us whenever you need help. 💙";}
  if(/^yes follow ups[.!\s]*$/i.test(text)){const r=await call('record_consent',{evidence:text});return r.saved?'Your permission for future follow-ups is saved. Reply *STOP* at any time.':'Your permission could not be saved. Please try again.';}
@@ -49,7 +50,7 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  }
  if(flow.stage==='trial_date'){
   const day=flow.days?.[Number(text)-1]||(trialDays(now).includes(text)?text:null);if(!day||!trialDays(now).includes(day))return 'Please choose one of the displayed dates. Sundays are unavailable for trials. If the dates have changed, say *Hi* and we can start again.';
-  await save({...flow,day,stage:'trial_time'});return `Great! What time would you like to arrive on *${day}*?\n\nPlease use *7 AM*, *6:30 PM*, or a 24-hour time such as *18:30*. Arrival must be before 10 PM. (India time)`;
+  await request('trial',{name:flow.name,trial_date:day});return `*Your FREE one-day trial is booked!* ✅\n\n*Name:* ${flow.name}\n*Date:* ${new Date(day+'T12:00:00+05:30').toLocaleDateString('en-IN',{dateStyle:'long',timeZone:'Asia/Kolkata'})}\n\n${info('location')||''}\n\nWe hope to see you soon—don’t miss it! No fixed trial time is needed. 💙`;
  }
  if(flow.stage==='trial_time'){
   const clock=clockTime(text),arrival=clock?`${flow.day}T${clock}:00+05:30`:null;if(!arrival||Date.parse(arrival)<=now||!trialDays(now).includes(flow.day)||Number(clock.slice(0,2))<6||Number(clock.slice(0,2))>=22)return 'Please choose a future arrival time from *6 AM to before 10 PM*, for one of the displayed trial dates. Sundays are unavailable. Use *7 AM* or *18:30*.';

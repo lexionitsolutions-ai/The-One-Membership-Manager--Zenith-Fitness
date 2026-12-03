@@ -1,6 +1,6 @@
 const {runAgent}=require('../agent/runner');
 function worker({portal,evolution,config,fetchImpl=fetch,logger=console,spool}){
- let running=false,lastHeartbeat=0,health={},wakePending=false;
+ let running=false,lastHeartbeat=0,health={},wakePending=false,planning=false;
  async function dispatch(job){const allowed=await portal.call('begin',{job_id:job.id,lease:job.lease_token});if(allowed.allowed){try{const sent=await evolution.send(job);await portal.call('finish',{job_id:job.id,lease:job.lease_token,outcome:'sent',provider_id:sent.id});}catch(error){await portal.call('finish',{job_id:job.id,lease:job.lease_token,outcome:error.retryable?'retry':'uncertain',error:error.retryable?'Provider rate limit; delayed retry':'Delivery outcome unknown; review before retry'});}}}
  async function tick(){if(running)return;running=true;
  try{
@@ -18,6 +18,7 @@ function worker({portal,evolution,config,fetchImpl=fetch,logger=console,spool}){
   if(connected&&jobs.group){const group=jobs.group;const gate=await portal.call('group-begin',{id:group.id,lease:group.lease});if(gate.allowed){try{await evolution.sendGroup(group);await portal.call('group-finish',{id:group.id,lease:group.lease,outcome:'sent'});}catch{await portal.call('group-finish',{id:group.id,lease:group.lease,outcome:'uncertain'});}}}
  }catch{logger.error('Agent cycle failed; durable jobs remain in the portal.');}finally{running=false;if(wakePending){wakePending=false;queueMicrotask(()=>void tick());}}}
  function wake(){if(running)wakePending=true;else void tick();}
- return {tick,wake,health:()=>({running,...health}),start(){const timer=setInterval(tick,config.pollMs);tick();return ()=>clearInterval(timer);}};
+ async function plan(){if(!config.schedulerAllowed||planning)return;planning=true;try{await portal.call('followup-plan');}catch{logger.error('Follow-up planning failed; existing queued messages remain durable.');}finally{planning=false;}}
+ return {tick,wake,plan,health:()=>({running,...health}),start(){const timer=setInterval(tick,config.pollMs),planner=setInterval(plan,60000);tick();plan();return ()=>{clearInterval(timer);clearInterval(planner);};}};
 }
 module.exports={worker};

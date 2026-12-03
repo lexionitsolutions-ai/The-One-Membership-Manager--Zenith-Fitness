@@ -28,3 +28,6 @@ test('crash during group send becomes uncertain and is never automatically repla
 test('deleted group route or cancelled trial blocks pending group delivery',async()=>{
  const f=fixture();await f.api.enqueue(f.gym,f.request,'Trial details');f.route.details.active=false;assert.equal(await f.api.next(f.gym),null);assert.equal(f.events.find(r=>r.action==='business.group_job').details.status,'cancelled');
 });
+test('rejoining interest can notify the explicitly configured team group',async()=>{
+ const f=fixture();f.route.details.kinds.push('rejoin_interest');f.request.kind='rejoin_interest';f.request.status='pending';await f.api.enqueue(f.gym,f.request,'Old member replied YES');const job=await f.api.next(f.gym);assert.ok(job);assert.equal((await f.api.begin(f.gym,job)).allowed,true);
+});

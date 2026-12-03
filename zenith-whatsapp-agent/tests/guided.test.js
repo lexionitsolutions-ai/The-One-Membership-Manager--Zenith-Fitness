@@ -1,12 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {runAgent}=require('../src/agent/runner'),{guidedReply,trialDays,clockTime}=require('../src/agent/guided-business'),{callbackTime}=require('../src/agent/guided'),{worker}=require('../src/scheduler/worker');
 const information=require('../../scripts/whatsapp-business-knowledge.json').map(r=>({topic:r.topic,information:r.body}));
-function fixture({info=information,saved=true}={}){
+function fixture({info=information,saved=true,offer=null}={}){
  let state={},seq=0;const calls=[];
  const portal={call:async(op,args)=>{
   calls.push({op,args});
   if(op==='context')return {messages:[]};
-  if(op==='bootstrap')return {identity:{kind:'unknown'},approved:{information:info},messages:[],current:{state}};
+  if(op==='bootstrap')return {identity:{kind:'unknown'},approved:{information:info},messages:[],current:{state,rejoin_offer:offer}};
   if(op==='tool')return args.name==='lookup_contact'?{kind:'unknown'}:args.name==='approved_info'?{information:info}:{saved:true};
   if(op==='business'){
    if(args.action==='flow')return {state};
@@ -71,10 +71,13 @@ test('trial selection excludes Sunday and rejects ambiguous clocks and past/inva
  assert.equal(callbackTime('Callback: 2026-12-05 11:30',now),'2026-12-05T11:30:00+05:30');
  const f=fixture();assert.match(await f.run('can I book a trial on sunday?'),/trainers are off/);
 });
-test('free trial is confirmed only after a valid selected arrival is saved',async()=>{
+test('free trial is confirmed by date without asking for an arrival time',async()=>{
  const f=fixture(),now=Date.parse('2026-12-04T08:00:00+05:30');let seq=0;
  const run=body=>guidedReply({id:'j'+(++seq),lease_token:'lease',body,payload:{}},{call:(name,args)=>f.portal.call('tool',{name,args}),portal:f.portal,now});
- await run('8');const choices=await run('Test Customer');assert.doesNotMatch(choices,/Lovely|SKIP|work on/);assert.match(choices,/Pick a day/);await run('2');assert.match(await run('7 AM'),/trial is scheduled/);assert.ok(f.calls.some(c=>c.args?.kind==='trial'&&c.args.data.arrival_at==='2026-12-05T07:00:00+05:30'));
+ await run('8');const choices=await run('Test Customer');assert.doesNotMatch(choices,/Lovely|SKIP|work on/);assert.match(choices,/Pick a day/);const booked=await run('2');assert.match(booked,/trial is booked/);assert.doesNotMatch(booked,/What time/);assert.ok(f.calls.some(c=>c.args?.kind==='trial'&&c.args.data.trial_date==='2026-12-05'));
+});
+test('YES responds to an actual sent old-member offer as a staff rejoining request',async()=>{
+ const f=fixture({offer:{code:'ZENITH2027'}});const reply=await f.run('YES');assert.match(reply,/reception desk will contact you/);assert.match(reply,/Team Zenith/);assert.ok(f.calls.some(c=>c.args?.kind==='rejoin_interest'));assert.ok(!f.calls.some(c=>c.args?.kind==='admission'));
 });
 test('a newly generated guided reply can dispatch in the same cycle',async()=>{
  let sent=0;const inbound={id:'in',lease_token:'lease',body:'Hello',payload:{}};

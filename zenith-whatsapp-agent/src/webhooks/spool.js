@@ -7,7 +7,7 @@ class Spool{
  async drain(portal){if(this.flushing)return this.flushing;this.flushing=this.flush(portal).finally(()=>{this.flushing=null;});return this.flushing;}
  async flush(portal){await fs.mkdir(this.directory,{recursive:true,mode:0o700});const files=(await fs.readdir(this.directory)).filter(f=>/^[0-9a-f]{64}\.json$/.test(f));const stamps=await Promise.all(files.map(async name=>({name,time:(await fs.stat(path.join(this.directory,name))).mtimeMs})));stamps.sort((a,b)=>a.time-b.time);for(const {name:file} of stamps.slice(0,100)){
   const e=JSON.parse(await fs.readFile(path.join(this.directory,file),'utf8'));
-  if(e.type==='message')await portal.call('ingest',{phone:e.phone,provider_id:e.id,text:e.text,from_me:e.fromMe,unsupported:e.unsupported,received_at:e.receivedAt});
+  if(e.type==='message')await portal.call('ingest',{phone:e.phone,provider_id:e.id,text:e.text,from_me:e.fromMe,unsupported:e.unsupported,received_at:e.receivedAt,...(e.image?{image:e.image}:{})});
   else if(e.type==='receipt'&&['delivered','read','played'].includes(e.status))for(const id of e.ids)await portal.call('receipt',{provider_id:id,status:e.status});
   await fs.unlink(path.join(this.directory,file));
  }return {remaining:Math.max(0,files.length-100)};

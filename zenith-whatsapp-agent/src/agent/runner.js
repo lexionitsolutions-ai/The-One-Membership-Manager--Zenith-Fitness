@@ -1,11 +1,11 @@
 const fs=require('node:fs'),path=require('node:path');const {tools,stopIntent}=require('./tools');
 const prompt=fs.readFileSync(path.join(__dirname,'system-prompt.txt'),'utf8');
-const {guidedReply}=require('./guided');
+const {guidedReply}=require('./guided-business');
 async function runAgent(job,{portal,config,fetchImpl=fetch}){
  const call=(name,args)=>portal.call('tool',{job_id:job.id,lease:job.lease_token,name,args});
  if(stopIntent(job.body)){await call('opt_out',{reason:'Explicit inbound stop request'});return null;}
- if(job.payload?.unsupported){await call('handover',{reason:'Customer sent media; receptionist review required'});return null;}
  if(config.replyMode==='guided')return guidedReply(job,{call,portal});
+ if(job.payload?.unsupported){await call('handover',{reason:'Customer sent media; receptionist review required'});return null;}
  if(!config.aiKey||!config.aiModel){await call('handover',{reason:'AI credentials are not configured'});return null;}
  const identity=await call('lookup_contact',{}),approved=await call('approved_info',{});
  if(!approved.information?.length){await call('handover',{reason:'Approved business information is not available'});return null;}

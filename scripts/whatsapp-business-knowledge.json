@@ -1,0 +1,30 @@
+[
+  {
+    "topic": "location",
+    "body": "*Visit Zenith Fitness*\n\nBehind ITI College, Hanuman Nagar, Pachgaon Road, Kolhapur.\n\n*Google Maps:* https://www.google.com/maps/search/?api=1&query=16.6737213%2C74.2215953\n\n*Call / WhatsApp:* 9272112745\n*Instagram:* https://www.instagram.com/zenithfitness360"
+  },
+  {
+    "topic": "membership",
+    "body": "*Zenith Fitness Membership Packages*\n\n*Male membership*\n- 1 Month: Rs. 2,000\n- 3 Months: Rs. 4,699\n- 6 Months: Rs. 6,499\n- 1 Year: Rs. 9,991\n\n*Female membership*\n- 1 Month: Rs. 1,499\n- 3 Months: Rs. 3,999\n- 6 Months: Rs. 5,699\n- 1 Year: Rs. 8,999\n\n*Female Happy Hours: 10 AM-4 PM*\n- 1 Month: Rs. 1,000\n\nIncludes Strength Training, Cardio Zone, Functional Training, Group Batches and Premium Gym Equipment."
+  },
+  {
+    "topic": "timings",
+    "body": "*Gym Timings*\n\n*Monday-Saturday:* 6:00 AM-10:00 PM (full day)\n\n*Sunday:*\n- Morning: 6:30 AM-10:00 AM\n- Evening: 5:00 PM-9:00 PM\n\n*Female Happy Hours:* 10 AM-4 PM, within gym opening hours.\n\nThe gym is open on Sundays, but *trials are not scheduled on Sundays* because trainers are off."
+  },
+  {
+    "topic": "facilities",
+    "body": "*Train, Move & Feel Better at Zenith*\n\n- Strength Training\n- Cardio Zone\n- Group batches: Functional Training, Zumba and Yoga\n- Premium Gym Equipment\n- FREE 45 Days BMI Checkup\n- FREE Diet Plan on memberships of 3 months and above\n- FREE Steam Sessions every month\n- FREE one-day trial\n\nOur team can help you find a routine that suits your goals. Ask staff for current group-batch schedules and details of the BMI checkup."
+  },
+  {
+    "topic": "personal_training",
+    "body": "*Personal Training at Zenith*\n\n*1 Month: Rs. 6,000*\n- 12 one-on-one sessions\n\n*3 Months: Rs. 17,000 (one-time payment)*\n- 36 one-on-one sessions\n\nBoth packages include:\n- Guidance by certified trainers\n- Goal-focused training\n- Diet plan\n\nTell us your fitness goal and our team can guide you on the right approach."
+  },
+  {
+    "topic": "trial_policy",
+    "body": "One FREE trial day. Arrival may be scheduled directly during gym hours from 6 AM to before 10 PM on Monday?Saturday, within today and the following two calendar days in India time. Do not schedule trials on Sundays. No staff confirmation is needed after successful saving. Trainer availability is not a promise of a one-on-one PT session."
+  },
+  {
+    "topic": "catalog",
+    "body": "{\"plans\": [{\"code\": \"male-1m\", \"category\": \"Male\", \"duration\": \"1 Month\", \"label\": \"Male - 1 Month\", \"amount\": 2000}, {\"code\": \"male-3m\", \"category\": \"Male\", \"duration\": \"3 Months\", \"label\": \"Male - 3 Months\", \"amount\": 4699}, {\"code\": \"male-6m\", \"category\": \"Male\", \"duration\": \"6 Months\", \"label\": \"Male - 6 Months\", \"amount\": 6499}, {\"code\": \"male-1y\", \"category\": \"Male\", \"duration\": \"1 Year\", \"label\": \"Male - 1 Year\", \"amount\": 9991}, {\"code\": \"female-1m\", \"category\": \"Female\", \"duration\": \"1 Month\", \"label\": \"Female - 1 Month\", \"amount\": 1499}, {\"code\": \"female-3m\", \"category\": \"Female\", \"duration\": \"3 Months\", \"label\": \"Female - 3 Months\", \"amount\": 3999}, {\"code\": \"female-6m\", \"category\": \"Female\", \"duration\": \"6 Months\", \"label\": \"Female - 6 Months\", \"amount\": 5699}, {\"code\": \"female-1y\", \"category\": \"Female\", \"duration\": \"1 Year\", \"label\": \"Female - 1 Year\", \"amount\": 8999}, {\"code\": \"happy-1m\", \"category\": \"Happy Hours\", \"duration\": \"1 Month\", \"label\": \"Happy Hours - 1 Month (10 AM-4 PM)\", \"amount\": 1000}], \"payment\": {\"upi_id\": \"zenithfitness360@okicici\", \"gpay\": \"9272112745\", \"payee\": \"ZENITH FITNESS\"}}"
+  }
+]

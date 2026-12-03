@@ -44,7 +44,7 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
   const [config]=await events(gym,'automation.followup_config',{limit:'1'});if(!config?.details.enabled)return {enabled:false};
   const now=Date.now(),today=dayOf(now),yesterday=shift(today,-1);
   if(!force&&Date.parse(config.details.next_scan_at)>now)return {scanned:false};
-  const lock=await database('wa_events',{method:'PATCH',params:{gym_id:'eq.'+gym,id:'eq.'+config.id,...(!force?{or:'(details->>next_scan_at.is.null,details->>next_scan_at.lt.'+new Date(now).toISOString()+')'}:{})},body:{details:{...config.details,next_scan_at:new Date(now+60000).toISOString()}}});if(!lock.length)return {scanned:false};
+  const lock=await database('wa_events',{method:'PATCH',params:{gym_id:'eq.'+gym,id:'eq.'+config.id,...(!force?{or:'(details->>next_scan_at.is.null,details->>next_scan_at.lt.'+new Date(now).toISOString()+')'}:{})},body:{details:{...config.details,next_scan_at:new Date(now+60000).toISOString(),last_scan_day:today}}});if(!lock.length)return {scanned:false};
   const s=await settings(gym);if(!s.scheduler_enabled||s.emergency_stop)return {paused:true};
   let trialJobs=0,oldJobs=0;const blocked={consent:0,stopped:0};
   // Flexible WhatsApp bookings carry the customer's explicit reservation request, not marketing consent.
@@ -77,7 +77,7 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
    }
   }
   const summary={scanned:true,day:today,trial_jobs:trialJobs,rejoin_jobs:oldJobs,blocked};
-  await database('wa_events',{method:'POST',body:{gym_id:gym,action:'automation.followup_scan',details:summary}});return summary;
+  if(trialJobs||oldJobs||config.details.last_scan_day!==today)await database('wa_events',{method:'POST',body:{gym_id:gym,action:'automation.followup_scan',details:summary}});return summary;
  }
  async function eligible(gym,j){
   if(!j.payload?.automation)return true;const s=await settings(gym);if(!s.scheduler_enabled||s.emergency_stop||!s.production_approved)return false;

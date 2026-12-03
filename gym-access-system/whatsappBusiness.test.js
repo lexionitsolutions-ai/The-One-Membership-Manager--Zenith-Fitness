@@ -5,7 +5,7 @@ const records=require('../scripts/whatsapp-business-knowledge.json');
 const gym='aa000000-0000-4000-8000-000000000001',cid='aa000000-0000-4000-8000-000000000002';
 function fixture({identity='unknown',paused=false}={}){
  let seq=0,job={id:'bb000000-0000-4000-8000-000000000001',kind:'inbound',contact_id:cid,lease_token:'lease',body:'Customer text',payload:{}};
- const tables={wa_events:[],wa_contacts:[{id:cid,gym_id:gym,phone:'918999699811',name:null}],wa_jobs:[],wa_knowledge:records.map(r=>({...r,gym_id:gym,approved:true}))},enqueued=[],rpcCalls=[];
+ const tables={wa_events:[],wa_contacts:[{id:cid,gym_id:gym,phone:'919876540001',name:null}],wa_jobs:[],wa_knowledge:records.map(r=>({...r,gym_id:gym,approved:true}))},enqueued=[],rpcCalls=[];
  const rows=async(table,target,params={})=>{
   let found=(tables[table]||[]).filter(r=>r.gym_id===target);
   for(const [k,v] of Object.entries(params))if(String(v).startsWith('eq.'))found=found.filter(r=>String(k.includes('->>')?r[k.split('->>')[0]]?.[k.split('->>')[1]]:r[k])===v.slice(3));
@@ -18,9 +18,9 @@ function fixture({identity='unknown',paused=false}={}){
   throw Error('Unsupported database operation');
  };
  const rpc=async(name,target,args)=>{rpcCalls.push({name,args});return args.tool_name==='lookup_contact'?{kind:identity}:{saved:true,due_at:args.args?.due_at};};
- const handler=createBusinessHandler({database,rows,rpc,settings:async()=>({agent_enabled:!paused,emergency_stop:false,production_approved:false,test_numbers:['918999699811']}),enqueue:async(...a)=>{enqueued.push(a);return 'job';},activeJob:async()=>job});
+ const handler=createBusinessHandler({database,rows,rpc,settings:async()=>({agent_enabled:!paused,emergency_stop:false,production_approved:false,test_numbers:['919876540001']}),enqueue:async(...a)=>{enqueued.push(a);return 'job';},activeJob:async()=>job});
  const store=createBusinessStore({database,rows});
- const seedRoutes=()=>{tables.wa_events.push({id:'route-a',gym_id:gym,action:'business.staff_route',details:{phone:'917875692761',full_name:'Sonali',active:true,kinds:['admission','renewal','payment_proof','callback','trial']}},{id:'route-b',gym_id:gym,action:'business.staff_route',details:{phone:'918999699811',full_name:'Rajvardhan',active:true,kinds:['admission','renewal','payment_proof','callback','trial','complaint','question']}});};
+ const seedRoutes=()=>{tables.wa_events.push({id:'route-a',gym_id:gym,action:'business.staff_route',details:{phone:'919876540002',full_name:'Sonali',active:true,kinds:['admission','renewal','payment_proof','callback','trial']}},{id:'route-b',gym_id:gym,action:'business.staff_route',details:{phone:'919876540001',full_name:'Rajvardhan',active:true,kinds:['admission','renewal','payment_proof','callback','trial','complaint','question']}});};
  seedRoutes();return {run:b=>handler(gym,b),tables,enqueued,rpcCalls,store,setJob:j=>{job={...job,...j};}};
 }
 test('backend takes plan price only from approved catalog and preserves member identity',async()=>{
@@ -28,7 +28,7 @@ test('backend takes plan price only from approved catalog and preserves member i
   const f=fixture({identity});const r=await f.run({action:'request',kind:'admission',data:{name:'Customer',plan_code:'male-1y',amount:1}});
   assert.equal(r.details.plan.amount,9991);assert.equal(r.status,'verification_pending');assert.equal(f.enqueued.length,2);
   assert.equal(f.rpcCalls.some(c=>c.args.tool_name==='create_enquiry'),identity==='unknown');
-  assert.ok(f.enqueued.every(c=>['917875692761','918999699811'].includes(f.tables.wa_contacts.find(x=>x.id===c[1]).phone)));
+  assert.ok(f.enqueued.every(c=>['919876540002','919876540001'].includes(f.tables.wa_contacts.find(x=>x.id===c[1]).phone)));
   assert.ok(!Object.keys(f.tables).includes('payments'));
  }
 });
@@ -37,7 +37,7 @@ test('backend rejects unknown plans and requests while paused',async()=>{
  await assert.rejects(fixture({paused:true}).run({action:'flow'}),/paused/);
 });
 test('complaints and unanswered questions notify only Rajvardhan and record deferred handover',async()=>{
- for(const kind of ['complaint','question']){const f=fixture();await f.run({action:'request',kind});assert.equal(f.enqueued.length,1);assert.equal(f.tables.wa_contacts.find(c=>c.id===f.enqueued[0][1]).phone,'918999699811');assert.equal((await f.store.flow(gym,cid)).stage,'paused');}
+ for(const kind of ['complaint','question']){const f=fixture();await f.run({action:'request',kind});assert.equal(f.enqueued.length,1);assert.equal(f.tables.wa_contacts.find(c=>c.id===f.enqueued[0][1]).phone,'919876540001');assert.equal((await f.store.flow(gym,cid)).stage,'paused');}
 });
 test('retries reuse the request id and notification dedupe key',async()=>{
  const f=fixture(),b={action:'request',kind:'callback',data:{name:'Customer',due_at:new Date(Date.now()+3600000).toISOString()}};

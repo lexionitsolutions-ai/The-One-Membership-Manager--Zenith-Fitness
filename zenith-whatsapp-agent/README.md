@@ -6,7 +6,7 @@ An independently deployed Node.js 24 service for the existing Zenith portal. The
 
 An OCI Always Free AMD Micro host in Mumbai was deployed on 2 December 2026 after both A1 allocation requests were rejected for capacity. The agent, Evolution Go and both provider PostgreSQL databases pass process health checks. The production portal integration secret is configured, the WhatsApp migration is applied to the existing Supabase project, and all ten new tables have RLS with browser-role access denied. An encrypted provider backup was created and copied off the host with its checksum verified.
 
-Evolution Go requires free community activation (https://docs.evolutionfoundation.com.br/licensing); activation and WhatsApp pairing are still pending. Production outreach remains disabled. Process health does not mean the agent is ready to answer customers. Provider integration tests use mocks; a restricted-number acceptance run is mandatory before production approval.
+Evolution Go community activation is free (https://docs.evolutionfoundation.com.br/licensing). Its licence is active and the configured Zenith business number is paired and verified. The guided business flows are deployed; 129 tests pass. One owner-authorised test message was sent successfully through the protected outbox. Payment-media and full customer conversation acceptance tests still need owner review. Production outreach remains disabled; process health alone does not establish end-to-end acceptance.
 
 ## Free guided assistant
 

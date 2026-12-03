@@ -20,7 +20,7 @@ Callbacks, admission/renewal requests, payment proofs and trials notify Sonali a
 
 An owner-approved team group can also receive saved trial schedules. Its separate durable outbox uses destination validation, a per-group sender lease and final stop/eligibility checks. Ambiguous sends are held for review. Incoming group chats remain ignored. Set `GROUP_ALERTS_ENABLED=true` only after configuring the exact group route.
 
-The greeting combines services, Instagram and menu options in one message. Turn bootstrap is fetched in one request, and an incoming webhook wakes a busy worker as soon as its current cycle ends, rather than waiting for fallback polling.
+Hi and Hello show a greeting with services, Instagram and options in one message. Customer-facing messages do not use the word MENU. Common questions about fees, PT, timings, location and facilities can interrupt a booking without discarding it; Instagram questions are answered directly. Turn bootstrap is fetched in one request, and an incoming webhook wakes a busy worker as soon as its current cycle ends, rather than waiting for fallback polling.
 
 Requests, flow state, staff routes and encrypted WhatsApp media metadata reuse the existing service-role-only `wa_events` journal; no schema migration or new public grants are required. The portal shows membership verification requests, trial arrivals and complaints. Mark handled is an operational status, not a financial transaction. Customer image bytes are downloaded from WhatsApp only while forwarding and are not uploaded to public storage.
 

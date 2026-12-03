@@ -24,6 +24,7 @@ function fixture({info=information,saved=true}={}){
 test('menu offers buying, renewing and complaints, with no joining-enquiry or receptionist menu option',async()=>{
  const f=fixture(),r=await f.run('Hello');assert.match(r,/Buy a membership/);assert.match(r,/Renew a membership/);assert.match(r,/Register a complaint/);assert.doesNotMatch(r,/Joining enquiry|9\. Receptionist/);
  assert.match(r,/Strength Training/);assert.match(r,/instagram.com\/zenithfitness360/);assert.ok(r.indexOf('instagram.com')<r.indexOf('*1*'));assert.ok(r.length<=1200);
+ assert.doesNotMatch(r,/\bmenu\b/i);assert.doesNotMatch(await f.run('Hi'),/\bmenu\b/i);
  assert.match(await f.run('नमस्कार'),/स्वयंचलित/);assert.match(await f.run('नमस्ते'),/स्वचालित/);
  assert.ok(f.calls.every(c=>c.op!=='reserve-ai'));
 });
@@ -31,11 +32,22 @@ test('approved prices, timings, location, benefits and PT answers stay within Wh
  const f=fixture();for(const text of ['1','2','3','4','5']){const r=await f.run(text);assert.ok(r.length<=1200);}
  assert.match(await f.run('1'),/9,991/);assert.match(await f.run('5'),/36 one-on-one/);assert.match(await f.run('3'),/Hanuman Nagar/);
 });
+test('natural questions can interrupt a booking without losing the selected flow',async()=>{
+ const f=fixture();await f.run('8');await f.run('Test Customer');
+ const timings=await f.run('What time do you open?');assert.match(timings,/6:00 AM/);assert.match(timings,/dates above/);assert.doesNotMatch(timings,/\bmenu\b/i);
+ const member=fixture();await member.run('6');await member.run('Test Customer');await member.run('1');const pt=await member.run('How much are PT fees?');assert.match(pt,/12 one-on-one/);assert.match(pt,/Which package/);
+ const payment=await member.run('1');assert.equal(payment.payment_qr,true);
+ assert.match(await fixture().run('What is your Instagram?'),/instagram.com\/zenithfitness360/);
+});
+test('a customer can ask to book a trial while choosing a membership package',async()=>{
+ const f=fixture();await f.run('6');await f.run('Test Customer');await f.run('1');assert.match(await f.run('I would like to book a trial first'),/full name/);const choices=await f.run('Test Customer');assert.match(choices,/Pick a day/);assert.doesNotMatch(choices,/SKIP|\bmenu\b/i);
+});
 test('purchase and renewal collect name, category and plan before showing authorised UPI and QR',async()=>{
  for(const entry of ['6','7']){
   const f=fixture();await f.run(entry);await f.run('Test Customer');await f.run('1');const reply=await f.run('4');
   assert.equal(reply.payment_qr,true);assert.match(reply.text,/9,991/);assert.match(reply.text,/zenithfitness360@okicici/);assert.match(reply.text,/9272112745/);assert.match(reply.text,/send the payment screenshot/);assert.ok(reply.text.length<=1200);
   const request=f.calls.find(c=>c.op==='business'&&c.args.action==='request');assert.equal(request.args.kind,entry==='6'?'admission':'renewal');assert.equal(request.args.data.plan_code,'male-1y');
+  assert.doesNotMatch(await f.run('Hello'),/\bmenu\b/i);
   const proof=await f.run('',{unsupported:true,image:{imageMessage:{}}});assert.match(proof,/not yet confirmed/);assert.ok(f.calls.some(c=>c.args?.kind==='payment_proof'));
  }
 });

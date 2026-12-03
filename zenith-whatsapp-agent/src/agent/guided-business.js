@@ -1,9 +1,9 @@
 // Deterministic conversations; business facts and plan amounts come from approved backend records.
 const {callbackTime,language}=require('./guided');
 const menus={
- en:"*Hey! Welcome to Zenith Fitness* 💙\nI'm Zenith's automated assistant. Good to have you here!\n\n*1* Membership packages\n*2* Gym timings\n*3* Location & directions\n*4* Facilities\n*5* Personal training\n*6* Buy a membership\n*7* Renew a membership\n*8* Book your FREE one-day trial\n*9* Request a callback\n*10* Register a complaint\n\nReply with a number or tell me what you need. Send *MENU* to start again or *STOP* to stop automated messages.",
- mr:"*Zenith Fitness मध्ये स्वागत आहे!* 💙\nमी तुमचा स्वयंचलित फिटनेस सहाय्यक आहे. तुम्हाला कशी मदत करू?\n\n*1* मेंबरशिप पॅकेजेस\n*2* जिमची वेळ\n*3* पत्ता व दिशानिर्देश\n*4* सुविधा\n*5* पर्सनल ट्रेनिंग\n*6* नवीन मेंबरशिप घ्या\n*7* मेंबरशिप रिन्यू करा\n*8* FREE एक दिवसाचा ट्रायल बुक करा\n*9* कॉलबॅकची विनंती\n*10* तक्रार नोंदवा\n\nपुन्हा सुरू करण्यासाठी *MENU*, संदेश बंद करण्यासाठी *STOP* पाठवा.",
- hi:"*Zenith Fitness में आपका स्वागत है!* 💙\nमैं आपका स्वचालित फिटनेस सहायक हूँ। मैं आपकी कैसे मदद करूँ?\n\n*1* मेंबरशिप पैकेज\n*2* जिम का समय\n*3* पता और रास्ता\n*4* सुविधाएँ\n*5* पर्सनल ट्रेनिंग\n*6* नई मेंबरशिप लें\n*7* मेंबरशिप रिन्यू करें\n*8* FREE एक दिन का ट्रायल बुक करें\n*9* कॉलबैक का अनुरोध\n*10* शिकायत दर्ज करें\n\nफिर से शुरू करने के लिए *MENU*, संदेश बंद करने के लिए *STOP* भेजें।"
+ en:"*Hey! Welcome to Zenith Fitness* 💙\nI'm Zenith's automated assistant. Good to have you here!\n\n*1* Membership packages\n*2* Gym timings\n*3* Location & directions\n*4* Facilities\n*5* Personal training\n*6* Buy a membership\n*7* Renew a membership\n*8* Book your FREE one-day trial\n*9* Request a callback\n*10* Register a complaint\n\nChoose an option or ask me a question. Reply *STOP* to stop automated messages.",
+ mr:"*Zenith Fitness मध्ये स्वागत आहे!* 💙\nमी तुमचा स्वयंचलित फिटनेस सहाय्यक आहे. तुम्हाला कशी मदत करू?\n\n*1* मेंबरशिप पॅकेजेस\n*2* जिमची वेळ\n*3* पत्ता व दिशानिर्देश\n*4* सुविधा\n*5* पर्सनल ट्रेनिंग\n*6* नवीन मेंबरशिप घ्या\n*7* मेंबरशिप रिन्यू करा\n*8* FREE एक दिवसाचा ट्रायल बुक करा\n*9* कॉलबॅकची विनंती\n*10* तक्रार नोंदवा\n\nपुन्हा सुरू करण्यासाठी *Hi*, संदेश बंद करण्यासाठी *STOP* पाठवा.",
+ hi:"*Zenith Fitness में आपका स्वागत है!* 💙\nमैं आपका स्वचालित फिटनेस सहायक हूँ। मैं आपकी कैसे मदद करूँ?\n\n*1* मेंबरशिप पैकेज\n*2* जिम का समय\n*3* पता और रास्ता\n*4* सुविधाएँ\n*5* पर्सनल ट्रेनिंग\n*6* नई मेंबरशिप लें\n*7* मेंबरशिप रिन्यू करें\n*8* FREE एक दिन का ट्रायल बुक करें\n*9* कॉलबैक का अनुरोध\n*10* शिकायत दर्ज करें\n\nफिर से शुरू करने के लिए *Hi*, संदेश बंद करने के लिए *STOP* भेजें।"
 };
 const indiaDay=time=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(time));
 function trialDays(now){return [0,1,2].map(n=>indiaDay(now+n*86400000)).filter(day=>new Date(day+'T12:00:00+05:30').getUTCDay()!==0&&Date.parse(day+'T22:00:00+05:30')>now);}
@@ -23,14 +23,20 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  if(/^(?:not interested(?: in (?:joining|rejoining))?|no thanks|नको|इच्छुक नाही|दिलचस्पी नहीं)[.!\s]*$/iu.test(text)){await call('not_interested',{reason:text});return "Thank you for letting us know. We've stopped this sales follow-up. You're welcome to message us whenever you need help. 💙";}
  if(/^yes follow ups[.!\s]*$/i.test(text)){const r=await call('record_consent',{evidence:text});return r.saved?'Your permission for future follow-ups is saved. Reply *STOP* at any time.':'Your permission could not be saved. Please try again.';}
  if(/trial/i.test(text)&&/sunday/i.test(text))return 'The gym is open on Sundays, but trainers are off, so we schedule free trials *Monday–Saturday*. Reply *8* and we’ll find a suitable arrival time for you. 💙';
- if(/^(?:menu|start|hi|hello|hey|help|नमस्कार|नमस्ते|marathi|hindi|english)[!.,\s]*$/iu.test(text)){if(flow.stage==='paused')return null;await save({});const menu=menus[lang],split=menu.indexOf('*1*');return (menu.slice(0,split)+(info('welcome_services')?info('welcome_services')+'\n\n':'')+menu.slice(split)).slice(0,1200);}
+ if(/^(?:start|hi|hello|hey|help|नमस्कार|नमस्ते|marathi|hindi|english)[!.,\s]*$/iu.test(text)){if(flow.stage==='paused')return null;if(!['payment','verification'].includes(flow.stage))await save({});const menu=menus[lang],split=menu.indexOf('*1*');return (menu.slice(0,split)+(info('welcome_services')?info('welcome_services')+'\n\n':'')+menu.slice(split)).slice(0,1200);}
  if(flow.stage==='paused')return null;
  if(!flow.stage&&/\bcomplain(?:t)?\b|तक्रार|शिकायत/iu.test(text)&&text.length>35){await request('complaint');return 'Thank you for telling us. Your complaint is saved, and an alert is being sent to *Rajvardhan* for a personal review. We’ll leave this conversation for him. 💙';}
  if(/\b(human|receptionist|real person|speak to staff|refund|dispute|injury|medical|pain|discount)\b|माणसाशी|इंसान|दुखापत|सवलत/iu.test(text))return staff();
  if(job.payload?.image){if(flow.stage==='payment'){await request('payment_proof');return "Thank you—your payment screenshot is received for verification. 🧾\n\nSonali Ma’am and Rajvardhan have your membership request for review. Your payment, admission or renewal is *not yet confirmed*. Our team will verify it and guide you. 💙";}return staff(flow.stage==='complaint'?'complaint':'question');}
  if(job.payload?.unsupported)return staff(flow.stage==='complaint'?'complaint':'question');
- const topics=[[/\b(prices?|fees?|packages?|membership charges)\b|शुल्क|फीस/iu,'membership'],[/\b(timings?|opening|closing|hours)\b|वेळ|समय/iu,'timings'],[/\b(location|address|directions?|map)\b|पत्ता|पता/iu,'location'],[/\b(facilities|steam|cardio|zumba|yoga|diet|bmi)\b|सुविधा/iu,'facilities'],[/\b(personal training|pt charges|trainer fees)\b/iu,'personal_training']];
- for(const [pattern,topic] of topics)if(pattern.test(text)&&!flow.stage)return info(topic)?info(topic)+cta:staff();
+ if(flow.stage!=='complaint'&&/\b(instagram|insta)\b/i.test(text)){const link=info('welcome_services')?.match(/https:\/\/(?:www\.)?instagram\.com\/[A-Za-z0-9_.]+/)?.[0];return link?'Follow Zenith Fitness on Instagram 💙\n'+link:staff();}
+ const topics=[[/\b(personal training|pt|personal trainer|trainer fees)\b/iu,'personal_training'],[/\b(prices?|fees?|packages?|membership charges|cost)\b|शुल्क|फीस/iu,'membership'],[/\b(timings?|opening|closing|hours|open|close)\b|वेळ|समय/iu,'timings'],[/\b(location|address|directions?|map|where.*gym|where.*located)\b|पत्ता|पता/iu,'location'],[/\b(facilities|steam|cardio|zumba|yoga|diet|bmi|strength training)\b|सुविधा/iu,'facilities']];
+ const continueWith={name:'What name should we use for your request?',trial_date:'Which of the dates above would suit you?',trial_time:'What arrival time would suit you?',category:'Would you prefer male membership, female membership or female Happy Hours?',plan:'Which package above would you like?',payment:'You can send your payment screenshot here whenever you are ready.',verification:'Our team will guide you once they have checked your payment.',callback:'When would you like us to call?'};
+ for(const [pattern,topic] of topics)if(pattern.test(text)&&flow.stage!=='complaint')return info(topic)?(info(topic)+(continueWith[flow.stage]?'\n\n'+continueWith[flow.stage]:cta)).slice(0,1200):staff();
+ if(flow.stage&&flow.stage!=='complaint'){
+  const next=/\b(?:book|want|like|try)\b.*\btrial\b/i.test(text)?'trial':/\brenew (?:my )?membership\b/i.test(text)?'renewal':/\bbuy (?:a )?membership\b/i.test(text)?'admission':/\bcall me\b/i.test(text)?'callback':null;
+  if(next){await save({type:next,stage:'name'});return next==='trial'?'Of course! Let’s book your free trial. What is your full name? 💙':'Of course! What is your full name so we can help with that?';}
+ }
  if(flow.stage==='name'){
   const name=text.replace(/^(?:my name is|i am|name\s*:)\s*/i,'').replace(/[\r\n*]/g,' ').trim();if(name.length<2||name.length>150||/^\d+$/.test(name))return 'Please share your full name so we can save your request correctly. 💙';
   if(flow.type==='trial'){const days=trialDays(now);await save({...flow,name,stage:'trial_date',days});return trialChoices(days,name);}
@@ -42,7 +48,7 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
   const days=trialDays(now);if(!days.length)return staff();await save({...flow,goal:'',stage:'trial_date',days});return trialChoices(days,flow.name);
  }
  if(flow.stage==='trial_date'){
-  const day=flow.days?.[Number(text)-1]||(trialDays(now).includes(text)?text:null);if(!day||!trialDays(now).includes(day))return 'Please choose one of the displayed dates. Sundays are unavailable for trials. Send *MENU* to restart if the dates have changed.';
+  const day=flow.days?.[Number(text)-1]||(trialDays(now).includes(text)?text:null);if(!day||!trialDays(now).includes(day))return 'Please choose one of the displayed dates. Sundays are unavailable for trials. If the dates have changed, say *Hi* and we can start again.';
   await save({...flow,day,stage:'trial_time'});return `Great! What time would you like to arrive on *${day}*?\n\nPlease use *7 AM*, *6:30 PM*, or a 24-hour time such as *18:30*. Arrival must be before 10 PM. (India time)`;
  }
  if(flow.stage==='trial_time'){
@@ -51,15 +57,15 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  }
  if(flow.stage==='category'){
   const category={'1':'Male','2':'Female','3':'Happy Hours'}[text]||(/^male$/i.test(text)?'Male':/^female$/i.test(text)?'Female':/happy hours/i.test(text)?'Happy Hours':null),plans=catalog?.plans?.filter(p=>p.category===category);if(!plans?.length)return 'Please choose *1* Male, *2* Female, or *3* Female Happy Hours.';
-  await save({...flow,category,stage:'plan',codes:plans.map(p=>p.code)});return `*${category} membership packages* 💙\n\n`+plans.map((p,i)=>`*${i+1}* ${p.label} — ₹${p.amount.toLocaleString('en-IN')}`).join('\n')+'\n\nWhich package would you like? Reply with its number. Want to try the gym first? Send *MENU* and choose *8*.';
+  await save({...flow,category,stage:'plan',codes:plans.map(p=>p.code)});return `*${category} membership packages* 💙\n\n`+plans.map((p,i)=>`*${i+1}* ${p.label} — ₹${p.amount.toLocaleString('en-IN')}`).join('\n')+'\n\nWhich package would you like? Reply with its number. If you would like to try the gym first, just say *book a trial*.';
  }
  if(flow.stage==='plan'){
-  const code=flow.codes?.[Number(text)-1]||flow.codes?.find(code=>catalog?.plans?.find(p=>p.code===code)?.duration.toLowerCase()===text.toLowerCase()),plan=catalog?.plans?.find(p=>p.code===code);if(!plan)return 'Please select a package using its displayed number. Send *MENU* to start again.';
+  const code=flow.codes?.[Number(text)-1]||flow.codes?.find(code=>catalog?.plans?.find(p=>p.code===code)?.duration.toLowerCase()===text.toLowerCase()),plan=catalog?.plans?.find(p=>p.code===code);if(!plan)return 'Which package would you like? You can reply with its number or duration, or tell me you would like a trial first.';
   await request(flow.type,{name:flow.name,plan_code:plan.code});const p=catalog.payment;if(!p?.upi_id||!p?.gpay)return staff();
   return {payment_qr:true,text:`*Your ${flow.type==='renewal'?'renewal':'membership'} request* 💙\n\n*Name:* ${flow.name}\n*Package:* ${plan.label}\n*Amount:* ₹${plan.amount.toLocaleString('en-IN')}\n\nYou can pay using the Zenith Fitness QR attached.\n*UPI ID:* ${p.upi_id}\n*GPay number:* ${p.gpay}\n\nPlease verify the payee details in your UPI app before paying. Once paid, *send the payment screenshot here*.\n\nSonali Ma’am and Rajvardhan will verify the payment and complete your ${flow.type==='renewal'?'renewal':'admission'}. This request does not confirm payment or membership.`};
  }
- if(flow.stage==='payment')return 'Once you have paid, please send the *payment screenshot as an image* here. 🧾\n\nOur team must verify the receipt before your membership or renewal is confirmed. For other help, send *MENU*.';
- if(flow.stage==='verification')return 'Your screenshot is with our team for payment verification. 🧾\n\nYour membership is not confirmed until they verify the receipt. You can send *MENU* for other information.';
+ if(flow.stage==='payment')return 'Once you have paid, please send the *payment screenshot as an image* here. 🧾\n\nOur team must verify the receipt before your membership or renewal is confirmed. Feel free to ask if you need anything else.';
+ if(flow.stage==='verification')return 'Your screenshot is with our team for payment verification. 🧾\n\nYour membership is not confirmed until they verify the receipt. Feel free to ask me about our timings, facilities or packages while you wait.';
  if(flow.stage==='callback'||/^(?:callback|कॉलबॅक|कॉलबैक)\s*:/iu.test(text)){
   const due=/^(now|as soon as possible)$/i.test(text)?new Date(now+60000).toISOString():callbackTime(text,now);if(!due)return 'Please send *NOW* or *Callback: YYYY-MM-DD HH:MM* with a future India date and time within 90 days.';
   if(!flow.name&&!current.name){await save({stage:'name',type:'callback'});return 'Please share your full name first. Then we can save your callback request. 💙';}
@@ -70,7 +76,7 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  const type=/^(?:7|renew(?: membership)?|renewal|रिन्यू)$/iu.test(text)||/\brenew (?:my )?membership\b/i.test(text)?'renewal':/^(?:8|trial|free trial|ट्रायल)$/iu.test(text)||/\b(?:book|want|try)\b.*\btrial\b/i.test(text)?'trial':/^(?:9|callback|call me|call later|कॉलबॅक|कॉलबैक)$/iu.test(text)||/\bcall me\b/i.test(text)?'callback':/^(?:6|buy(?: membership)?|join|joining|admission|नवीन मेंबरशिप)$/iu.test(text)||/\b(?:want|like|interested)\b.*\b(?:join|buy|membership)\b/i.test(text)?'admission':null;
  if(type){if(['admission','renewal'].includes(type)&&!catalog?.plans?.length)return staff();await save({type,stage:'name'});return `Absolutely! ${type==='trial'?'Let’s get your FREE trial booked.':type==='callback'?'Our team will be happy to call you.':type==='renewal'?'Let’s help with your renewal.':'Let’s find the right membership for you.'} 💙\n\nWhat is your *full name*?`;}
  if(/^(?:10|complaint|register a complaint|तक्रार|शिकायत)$/iu.test(text)){await save({stage:'complaint'});return 'We’re here to listen. 💙\n\nPlease describe your complaint, including when it happened and any useful details. We’ll alert *Rajvardhan* for a personal review.';}
- if(/^(thanks|thank you|ok|okay|bye)[.!\s]*$/i.test(text))return 'You’re most welcome! 💙 We look forward to seeing you at Zenith Fitness. Send *MENU* whenever you need us.';
+ if(/^(thanks|thank you|ok|okay|bye)[.!\s]*$/i.test(text))return 'You’re most welcome! 💙 We look forward to seeing you at Zenith Fitness. Just say Hi whenever you need us.';
  return staff();
 }
 module.exports={guidedReply,trialDays,clockTime};

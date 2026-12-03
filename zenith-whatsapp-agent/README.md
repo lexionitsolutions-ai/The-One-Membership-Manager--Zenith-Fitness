@@ -194,3 +194,11 @@ The separate once-per-minute planner runs when the host and central scheduler sw
 ZENITH2027 is restricted to eligible expired-member Review Members follow-ups due today or yesterday. It gives Rs. 500 off gym memberships of 3 months or longer, shown at reception. Each recipient has a 72-hour window from the delivery receipt when available; when a receipt is unavailable, the sent timestamp is the conservative fallback and reception must check the received message. No discount or renewal is automatically posted to the financial ledger. YES records rejoining interest, alerts reception and Team Zenith, and then hands over the conversation.
 
 Scheduled jobs have stable dedupe keys and revalidate dates, conversions, renewals, consent, refusals, opt-outs and human takeover immediately before dispatch. A rescheduled or cancelled case is not sent with its old date. Cohort consent attestations record the owner's actual confirmation and source; no customer quote is fabricated.
+
+## Next-day trial follow-up and rescheduling
+
+Every trial has a next-day 9 AM IST check-in, in addition to the previous-day 9 AM and trial-day 6 AM reminders. The check-in invites membership enrolment and offers to reschedule a missed trial. JOIN opens membership selection; VISITED records customer-reported feedback without claiming verified attendance; RESCHEDULE reuses the known name and offers new trial dates. Ambiguous YES/NO replies ask which action the customer wants.
+
+A saved reschedule updates the same enquiry's next_follow_up_date and follow_up_date, supersedes prior WhatsApp trial bookings, cancels outdated pending reminders and staff alerts, and sends the revised date to Team Zenith. The existing prospect remains on the selected day's Workspace follow-up list. All changes are phone- and gym-scoped, and callback/payment/complaint pauses remain enforced.
+
+Customer messages omit the STOP footer at the owner's request. Explicit stop requests are still honoured by ingestion. Daily planning follows saved dates; it does not send the same member a marketing message every day. The November/December offer backfill is separately scoped and disabled until the owner confirms its dates and contact consent.

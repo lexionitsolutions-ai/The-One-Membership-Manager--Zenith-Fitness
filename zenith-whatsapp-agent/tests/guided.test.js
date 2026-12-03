@@ -1,14 +1,16 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {runAgent}=require('../src/agent/runner'),{guidedReply,trialDays,clockTime}=require('../src/agent/guided-business'),{callbackTime}=require('../src/agent/guided'),{worker}=require('../src/scheduler/worker');
 const information=require('../../scripts/whatsapp-business-knowledge.json').map(r=>({topic:r.topic,information:r.body}));
-function fixture({info=information,saved=true,offer=null}={}){
+function fixture({info=information,saved=true,offer=null,trialCheck=null,trial=null,name=null}={}){
  let state={},seq=0;const calls=[];
  const portal={call:async(op,args)=>{
   calls.push({op,args});
   if(op==='context')return {messages:[]};
-  if(op==='bootstrap')return {identity:{kind:'unknown'},approved:{information:info},messages:[],current:{state,rejoin_offer:offer}};
+  if(op==='bootstrap')return {identity:{kind:'unknown'},approved:{information:info},messages:[],current:{state,rejoin_offer:offer,trial_check:trialCheck,name}};
   if(op==='tool')return args.name==='lookup_contact'?{kind:'unknown'}:args.name==='approved_info'?{information:info}:{saved:true};
   if(op==='business'){
+   if(args.action==='trial-context')return {trial};
+   if(args.action==='trial-feedback')return {saved:true};
    if(args.action==='flow')return {state};
    if(args.action==='set-flow'){state=args.state;return {saved:true};}
    if(args.action==='request'){
@@ -25,6 +27,7 @@ test('menu offers buying, renewing and complaints, with no joining-enquiry or re
  const f=fixture(),r=await f.run('Hello');assert.match(r,/Buy a membership/);assert.match(r,/Renew a membership/);assert.match(r,/Register a complaint/);assert.doesNotMatch(r,/Joining enquiry|9\. Receptionist/);
  assert.match(r,/Strength Training/);assert.match(r,/instagram.com\/zenithfitness360/);assert.ok(r.indexOf('instagram.com')<r.indexOf('*1*'));assert.ok(r.length<=1200);
  assert.doesNotMatch(r,/\bmenu\b/i);assert.doesNotMatch(await f.run('Hi'),/\bmenu\b/i);
+ assert.doesNotMatch(r,/STOP/);
  assert.match(await f.run('नमस्कार'),/स्वयंचलित/);assert.match(await f.run('नमस्ते'),/स्वचालित/);
  assert.ok(f.calls.every(c=>c.op!=='reserve-ai'));
 });
@@ -78,6 +81,14 @@ test('free trial is confirmed by date without asking for an arrival time',async(
 });
 test('YES responds to an actual sent old-member offer as a staff rejoining request',async()=>{
  const f=fixture({offer:{code:'ZENITH2027'}});const reply=await f.run('YES');assert.match(reply,/reception desk will contact you/);assert.match(reply,/Team Zenith/);assert.ok(f.calls.some(c=>c.args?.kind==='rejoin_interest'));assert.ok(!f.calls.some(c=>c.args?.kind==='admission'));
+});
+test('post-trial replies offer membership or select a reschedule date without asking for the name again',async()=>{
+ const f=fixture({trialCheck:{date:'2026-12-03'},trial:{date:'2026-12-03',source:{type:'enquiry',id:'lead'},name:'Test Customer'},name:'Test Customer'});
+ assert.match(await f.run('YES'),/JOIN.*memberships|JOIN.*for memberships/s);
+ assert.match(await f.run('VISITED'),/enrol for a membership/);
+ const dates=await f.run('RESCHEDULE');assert.match(dates,/Pick a day/);assert.doesNotMatch(dates,/full name/);
+ await f.run('1');const req=f.calls.find(c=>c.args?.kind==='trial');assert.equal(req.args.data.reschedule,true);
+ const member=fixture({trialCheck:{date:'2026-12-03'},name:'Test Customer'});assert.match(await member.run('JOIN'),/Male membership/);assert.ok(member.calls.some(c=>c.args?.action==='set-flow'&&c.args.state.stage==='category'));
 });
 test('a newly generated guided reply can dispatch in the same cycle',async()=>{
  let sent=0;const inbound={id:'in',lease_token:'lease',body:'Hello',payload:{}};

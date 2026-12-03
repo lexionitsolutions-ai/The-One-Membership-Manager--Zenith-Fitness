@@ -11,16 +11,16 @@ const trialDate=request=>request.details.trial_date||(request.details.arrival_at
 const pretty=day=>new Date(day+'T12:00:00+05:30').toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
 function phases(day,now,includeYesterday=false){
  const today=dayOf(now);if(new Date(day+'T12:00:00+05:30').getUTCDay()===0)return [];
- if(day===shift(today,-1)&&includeYesterday)return now<Date.parse(at(today,20))?[{phase:'after_trial',due:new Date(now).toISOString(),expiry:at(today,20)}]:[];
+ if(day===shift(today,-1)&&includeYesterday)return now<Date.parse(at(today,20))?[{phase:'after_trial',due:at(today,9),expiry:at(today,20)}]:[];
  if(day<today)return [];
- return [{phase:'day_before',due:at(shift(day,-1),9),expiry:at(day,0)},{phase:'trial_day',due:at(day,6),expiry:at(day,22)}].filter(p=>Date.parse(p.expiry)>now);
+ return [{phase:'day_before',due:at(shift(day,-1),9),expiry:at(day,0)},{phase:'trial_day',due:at(day,6),expiry:at(day,22)},{phase:'after_trial',due:at(shift(day,1),9),expiry:at(shift(day,1),20)}].filter(p=>Date.parse(p.expiry)>now);
 }
 function trialText(name,day,phase){
  const intro=`Hi ${name||'there'}! 💙\n\n`;
- if(phase==='after_trial')return intro+`Your free trial at Zenith Fitness was scheduled for *${pretty(day)}*. Did you get a chance to visit?\n\nWe’d love to welcome you. If you couldn’t make it, reply *book a trial* and we’ll help you choose another day.\n\nReply STOP to stop automated messages.`;
- return intro+`A friendly reminder that your *FREE trial at Zenith Fitness is scheduled for ${pretty(day)}*. ${phase==='trial_day'?'Your trial is today—don’t miss it!':'We hope to see you soon!'} 🏋️\n\nBehind ITI College, Hanuman Nagar, Pachgaon Road, Kolhapur.\n\nNeed help? Just reply here.\nReply STOP to stop automated messages.`;
+ if(phase==='after_trial')return intro+`Your free trial at Zenith Fitness was scheduled for *${pretty(day)}*. We’re looking forward to having you join us! 💪\n\nWould you like to enrol for a membership? If you missed your trial, would you like to reschedule it?\n\nReply *JOIN* to explore memberships or *RESCHEDULE* to choose another trial date. We’d love to see you! 💙`;
+ return intro+`A friendly reminder that your *FREE trial at Zenith Fitness is scheduled for ${pretty(day)}*. ${phase==='trial_day'?'Your trial is today—don’t miss it!':'We hope to see you soon!'} 🏋️\n\nBehind ITI College, Hanuman Nagar, Pachgaon Road, Kolhapur.\n\nNeed help? Just reply here.`;
 }
-function offerText(name){return `Hi ${name||'there'}! 💙\n\n*Thinking about rejoining Zenith Fitness?* We’d love to see you again!\n\nWe’ve upgraded our facilities and have an exciting offer for you:\n\n🎁 *Flat ₹500 OFF a membership of 3 months or longer*\n*Code: ${CODE}*\n\nShow this message at the reception counter. This old-member offer is valid for *3 days after you receive this message*.\n\nReply *YES* if you’d like to renew. Our reception desk will contact you and help you get started again.\n\nReply STOP to stop automated messages.`;}
+function offerText(name){return `Hi ${name||'there'}! 💙\n\n*Thinking about rejoining Zenith Fitness?* We’d love to see you again!\n\nWe’ve upgraded our facilities and have an exciting offer for you:\n\n🎁 *Flat ₹500 OFF a membership of 3 months or longer*\n*Code: ${CODE}*\n\nShow this message at the reception counter. This old-member offer is valid for *3 days after you receive this message*.\n\nReply *YES* if you’d like to renew. Our reception desk will contact you and help you get started again.`;}
 function createFollowups({database,rows,settings,rpc,enqueue}){
  const store=createBusinessStore({database,rows});
  const events=(gym,action,params={})=>rows('wa_events',gym,{action:'eq.'+action,...params});
@@ -49,7 +49,7 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
   let trialJobs=0,oldJobs=0;const blocked={consent:0,stopped:0};
   // Flexible WhatsApp bookings carry the customer's explicit reservation request, not marketing consent.
   for(const e of await all('wa_events',gym,{action:'eq.business.request','details->>kind':'eq.trial','details->>status':'eq.scheduled'})){
-   const r=e.details,date=trialDate(r);if(!date||date<today||date>shift(today,2))continue;
+   const r=e.details,date=trialDate(r);if(!date||date<yesterday||date>shift(today,2))continue;
    const [c]=await rows('wa_contacts',gym,{id:'eq.'+r.contact_id});if(c)trialJobs+=await queueTrial(gym,c,date,{type:'flexible',id:r.id,created_at:r.created_at},now);
   }
   const enquiries=await all('enquiries',gym,{or:`(next_follow_up_date.gte.${yesterday},follow_up_date.gte.${yesterday})`});
@@ -58,11 +58,13 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
    if(await memberByPhone(gym,p))continue;
    const c=await contact(gym,p,e.full_name);if(!c.consent_at){blocked.consent++;continue;}trialJobs+=await queueTrial(gym,c,date,{type:'enquiry',id:e.id},now);
   }
-  const reviews=await all('member_reviews',gym,{or:`(next_follow_up_date.in.(${today},${yesterday}),return_date.in.(${today},${yesterday}))`});
+  const bulk=config.details.bulk_offer,bulkOn=!!(bulk?.enabled&&/^\d{4}-\d{2}-\d{2}$/.test(bulk.from||'')&&/^\d{4}-\d{2}-\d{2}$/.test(bulk.through||''));
+  const inBulk=date=>bulkOn&&date>=bulk.from&&date<=bulk.through;
+  const reviews=await all('member_reviews',gym,{or:`(next_follow_up_date.in.(${today},${yesterday}),return_date.in.(${today},${yesterday})${bulkOn?`,and(next_follow_up_date.gte.${bulk.from},next_follow_up_date.lte.${bulk.through}),and(return_date.gte.${bulk.from},return_date.lte.${bulk.through})`:''})`});
   const ids=[...new Set(reviews.map(r=>r.member_id))];
   if(ids.length){
    const [members,memberships,reserved]=await Promise.all([all('members',gym,{id:'in.('+ids.join(',')+')'}),all('memberships',gym,{member_id:'in.('+ids.join(',')+')',status:'eq.confirmed'}),all('reserved_device_ids',gym)]);
-   const due=buildMemberReviews({gymId:gym,members,memberships,memberReviews:reviews,reserved_devices:reserved},today).filter(r=>!r.returned&&[today,yesterday].includes(r.next_follow_up_date)&&!['Not Interested','Wrong Number'].includes(r.review_status));
+   const due=buildMemberReviews({gymId:gym,members,memberships,memberReviews:reviews,reserved_devices:reserved},today).filter(r=>!r.returned&&([today,yesterday].includes(r.next_follow_up_date)||inBulk(r.next_follow_up_date))&&!['Not Interested','Wrong Number'].includes(r.review_status));
    const k=await knowledge(gym,'offer:'+CODE);
    const processedPhones=new Set();
    for(const r of due){
@@ -73,7 +75,8 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
     if((await rows('wa_jobs',gym,{dedupe_key:'eq.'+key,limit:'1'})).length)continue;
     if((await rows('wa_jobs',gym,{contact_id:'eq.'+c.id,'payload->>offer_code':'eq.'+CODE,status:'in.(pending,claimed,sending)',limit:'1'})).length)continue;
     const recent=await offerFor(gym,c);if(recent&&!recent.expired)continue;
-    await enqueue(gym,c.id,'member_review',offerText(r.member_name),new Date(now).toISOString(),at(today,20),key,{automation:'rejoin_offer',offer_code:CODE,offer_hours:HOURS,member_id:r.member_id,membership_id:r.id,review_id:r.review_id,source_date:r.next_follow_up_date,approved_knowledge:[{id:k.id,updated_at:k.updated_at}]});oldJobs++;processedPhones.add(p);
+    const isBulk=inBulk(r.next_follow_up_date);
+    await enqueue(gym,c.id,'member_review',offerText(r.member_name),new Date(now).toISOString(),isBulk?new Date(now+30*86400000).toISOString():at(today,20),key,{automation:'rejoin_offer',offer_code:CODE,offer_hours:HOURS,member_id:r.member_id,membership_id:r.id,review_id:r.review_id,source_date:r.next_follow_up_date,...(isBulk?{bulk_campaign:bulk.id}:{}),approved_knowledge:[{id:k.id,updated_at:k.updated_at}]});oldJobs++;processedPhones.add(p);
    }
   }
   const summary={scanned:true,day:today,trial_jobs:trialJobs,rejoin_jobs:oldJobs,blocked};
@@ -85,6 +88,7 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
   const p=j.payload,today=dayOf(Date.now()),hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
   if(p.automation==='rejoin_offer'){
    if(!c.consent_at||!p.member_id||await active(gym,p.member_id))return false;
+   if(p.bulk_campaign){const [config]=await events(gym,'automation.followup_config',{limit:'1'});const bulk=config?.details.bulk_offer;if(!bulk?.enabled||bulk.id!==p.bulk_campaign||p.source_date<bulk.from||p.source_date>bulk.through)return false;}
    const [r]=await rows('member_reviews',gym,{id:'eq.'+p.review_id});return !!r&&dueDate(r)===p.source_date&&!['Not Interested','Came Back & Renewed'].includes(r.status);
   }
   if(p.automation!=='trial_reminder'||hour<(p.phase==='trial_day'?6:9)||hour>=(p.phase==='trial_day'?22:20))return false;
@@ -101,6 +105,7 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
   const received=e?.details.delivered_at||j.sent_at,expires=new Date(Date.parse(received)+HOURS*3600000).toISOString();
   return {job_id:j.id,code:CODE,expires_at:expires,delivery_confirmed:!!e?.details.delivered_at,expired:Date.parse(expires)<=Date.now(),member_id:j.payload.member_id,membership_id:j.payload.membership_id};
  }
+ async function trialCheck(gym,c){const [j]=await rows('wa_jobs',gym,{contact_id:'eq.'+c.id,status:'eq.sent',order:'sent_at.desc',limit:'1'});return j?.payload?.automation==='trial_reminder'&&j.payload.phase==='after_trial'?{job_id:j.id,date:j.payload.trial_date,source:j.payload.source}:null;}
  async function receipt(gym,id,status){
   if(!['delivered','read','played'].includes(status))return;
   const [j]=await rows('wa_jobs',gym,{provider_id:'eq.'+id,'payload->>offer_code':'eq.'+CODE,limit:'1'});if(!j)return;
@@ -108,6 +113,6 @@ function createFollowups({database,rows,settings,rpc,enqueue}){
   const h=crypto.createHash('sha256').update('offer-delivery:'+j.id).digest('hex').slice(0,32),eventId=`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
   await database('wa_events',{method:'POST',ignore:true,params:{on_conflict:'id'},body:{id:eventId,gym_id:gym,contact_id:j.contact_id,action:'automation.offer_delivery',details:{job_id:j.id,delivered_at:new Date().toISOString(),status}}});
  }
- return {plan,eligible,offerFor,receipt,queueTrial};
+ return {plan,eligible,offerFor,receipt,queueTrial,trialCheck};
 }
 module.exports={createFollowups,trialText,offerText,phases,trialDate,dayOf};

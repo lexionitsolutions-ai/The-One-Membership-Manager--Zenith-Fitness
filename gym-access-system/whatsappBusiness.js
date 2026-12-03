@@ -1,5 +1,6 @@
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const {createBusinessStore}=require('./whatsappBusinessStore');
+const {createTrialSchedule}=require('./whatsappTrialSchedule');
 const kinds=['admission','renewal','payment_proof','callback','trial','complaint','question','rejoin_interest'];
 function indiaDay(time=Date.now()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(time));}
 function validArrival(value,now=Date.now()){
@@ -18,10 +19,11 @@ function safeImage(value){
 }
 function staffMessage(request,contact){
  const d=request.details,title={complaint:'🚨 COMPLAINT ALERT',question:'❓ STAFF ASSISTANCE',admission:'🆕 NEW ADMISSION REQUEST',renewal:'🔄 RENEWAL REQUEST',payment_proof:'🧾 PAYMENT PROOF — VERIFY',callback:'📞 CALLBACK REQUEST',trial:'🏋️ FREE TRIAL SCHEDULED',rejoin_interest:'OLD MEMBER WANTS TO REJOIN'}[request.kind];
- return [`*ZENITH FITNESS | ${title}*`,`Name: ${request.customer_name||contact.name||'Not provided'}`,`WhatsApp: +${contact.phone}`,d.plan?`Plan: ${d.plan.label}\nAmount: ₹${d.plan.amount} (payment unverified)`:null,d.trial_date?`Trial date: ${d.trial_date}`:null,d.arrival_at?`Trial arrival: ${new Date(d.arrival_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST`:null,d.due_at?`Callback: ${new Date(d.due_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST`:null,d.goal?`Requirement: ${d.goal}`:null,d.offer_code?`Offer: ${d.offer_code} | Rs. 500 off 3 months or longer\nValid until: ${new Date(d.offer_expires_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST\nStatus: ${d.offer_expired?'Expired - staff to guide':'Staff must verify receipt time and eligibility'}`:null,d.message?`Customer: ${d.message}`:null,request.kind==='payment_proof'?'Screenshot is customer-supplied evidence. Verify receipt before recording admission/renewal.':null,`Reference: ${request.id}`].filter(Boolean).join('\n\n').slice(0,1900);
+ return [`*ZENITH FITNESS | ${request.kind==='trial'&&d.rescheduled_from?.length?'TRIAL RESCHEDULED':title}*`,`Name: ${request.customer_name||contact.name||'Not provided'}`,`WhatsApp: +${contact.phone}`,d.plan?`Plan: ${d.plan.label}\nAmount: ₹${d.plan.amount} (payment unverified)`:null,d.trial_date?`Trial date: ${d.trial_date}`:null,d.rescheduled_from?.length?`Previous date: ${d.rescheduled_from.join(', ')}`:null,d.arrival_at?`Trial arrival: ${new Date(d.arrival_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST`:null,d.due_at?`Callback: ${new Date(d.due_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST`:null,d.goal?`Requirement: ${d.goal}`:null,d.offer_code?`Offer: ${d.offer_code} | Rs. 500 off 3 months or longer\nValid until: ${new Date(d.offer_expires_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST\nStatus: ${d.offer_expired?'Expired - staff to guide':'Staff must verify receipt time and eligibility'}`:null,d.message?`Customer: ${d.message}`:null,request.kind==='payment_proof'?'Screenshot is customer-supplied evidence. Verify receipt before recording admission/renewal.':null,`Reference: ${request.id}`].filter(Boolean).join('\n\n').slice(0,1900);
 }
 function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,groupDelivery,followups}){
  const store=createBusinessStore({database,rows});
+ const trials=createTrialSchedule({database,rows});
  return async function business(gym,b){
   const j=await activeJob(gym,b),s=await settings(gym);
   if(j.kind!=='inbound'||!s.agent_enabled||s.emergency_stop)throw fail('Assistant is paused');
@@ -30,7 +32,13 @@ function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,gro
   let flow=await store.flow(gym,c.id);if(Date.now()-Date.parse(flow.updated_at||0)>86400000)flow={};
   const saveFlow=value=>store.saveFlow(gym,c.id,value);
   const image=safeImage(j.payload?.image)||(j.payload?.unsupported?safeImage(await store.image(gym,j,c)):null);
-  if(b.action==='flow')return {state:flow,name:c.name||null,image,rejoin_offer:c.consent_at&&followups?await followups.offerFor(gym,c):null};
+  if(b.action==='flow')return {state:flow,name:c.name||null,image,rejoin_offer:c.consent_at&&followups?await followups.offerFor(gym,c):null,trial_check:followups?.trialCheck?await followups.trialCheck(gym,c):null};
+  if(b.action==='trial-context')return {trial:await trials.context(gym,c)};
+  if(b.action==='trial-feedback'){
+   const check=followups?.trialCheck?await followups.trialCheck(gym,c):null;
+   if(!check||!['visited','missed'].includes(b.answer))throw fail('No matching trial check-in');
+   await database('wa_events',{method:'POST',body:{gym_id:gym,contact_id:c.id,action:'trial.customer_feedback',details:{answer:b.answer,customer_reported:true,verified_attendance:false,trial_date:check.date,source_job_id:j.id,customer_words:j.body}}});return {saved:true};
+  }
   if(b.action==='set-flow'){
    const value=b.state;if(!value||typeof value!=='object'||Array.isArray(value)||JSON.stringify(value).length>4000)throw fail('Invalid conversation state');
    await saveFlow(value);return {saved:true};
@@ -72,8 +80,6 @@ function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,gro
    if(!['existing_member','former_member'].includes(identity.kind)){
     const day=details.trial_date||indiaDay(Date.parse(details.arrival_at));
     await rpc('wa_tool',gym,{job_id:j.id,lease:j.lease_token,tool_name:'create_enquiry',args:{name,service:'Gym',genuine_interest:true,requirements:'Customer booked a free trial on '+day}});
-    const matches=await rows('enquiries',gym,{phone:'in.('+[c.phone,c.phone.slice(2),'+'+c.phone].join(',')+')',status:'not.in.(converted,closed)',limit:'10'});
-    for(const e of matches)await database('enquiries',{method:'PATCH',params:{gym_id:'eq.'+gym,id:'eq.'+e.id},body:{next_follow_up_date:day}});
    }
    // Retrying one inbound cannot create a second trial; overlapping requests remain visible to staff.
   }
@@ -81,8 +87,9 @@ function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,gro
    details.message=j.body.slice(0,1400);if(image)details.image=image;
   }
   const request=previous||{id:j.id,gym_id:gym,contact_id:c.id,kind,status,customer_name:name||null,details,source_job_id:j.id,created_at:new Date().toISOString()};
-  const saved=await store.saveRequest(gym,request);
+  let saved=await store.saveRequest(gym,request);
   if(!saved)throw fail('Request was not saved');
+  if(kind==='trial'){const linked=await trials.sync(gym,c,saved,data.reschedule?flow.reschedule_source:null);saved={...saved,details:{...saved.details,...linked}};await store.saveRequest(gym,saved);}
   const routes=await store.routes(gym,kind);
   if(!routes.length)throw fail('No staff route configured');
   for(const route of routes){

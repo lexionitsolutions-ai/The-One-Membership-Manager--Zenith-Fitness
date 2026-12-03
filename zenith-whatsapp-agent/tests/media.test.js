@@ -20,3 +20,7 @@ test('LID senders require an explicit resolved telephone JID; thumbnails are not
  const event=normalize(payload);assert.equal(event.phone,'919876540001');assert.equal(event.image.imageMessage.JPEGThumbnail,undefined);assert.equal(event.unsupported,true);
  delete payload.data.Info.SenderAlt;assert.equal(normalize(payload).type,'ignored');
 });
+test('group sends preserve the group JID and stable outbox id without telephone formatting',async()=>{
+ const e=new Evolution({evolutionUrl:'http://provider',instanceKey:'key'},async(url,o)=>{const b=JSON.parse(o.body);assert.equal(b.number,'120363000000001@g.us');assert.equal(b.formatJid,false);assert.equal(b.id,'group-job');return Response.json({data:{Info:{ID:'group-job'}}});});
+ assert.deepEqual(await e.sendGroup({id:'group-job',group_jid:'120363000000001@g.us',body:'Trial scheduled'}),{id:'group-job'});await assert.rejects(e.sendGroup({id:'x',group_jid:'919999999999@s.whatsapp.net'}),/group destination/);
+});

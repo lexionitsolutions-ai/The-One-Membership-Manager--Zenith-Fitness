@@ -14,6 +14,6 @@ function normalize(event){
  if(!id||typeof id!=='string'||id.length>200)return {type:'ignored'};
  // Do not pretend an unread audio, image or document has been understood.
  let image=null;if(msg.imageMessage){const clean={};for(const k of ['URL','url','directPath','mediaKey','fileSHA256','fileEncSHA256','fileLength','mimetype','mediaKeyTimestamp'])if(msg.imageMessage[k]!==undefined)clean[k]=msg.imageMessage[k];image={imageMessage:clean};}
- return {type:'message',phone,id,text:typeof text==='string'?text.slice(0,12000):'',unsupported:!text,fromMe,...(image?{image}:{}),...(Number.isFinite(Date.parse(info.Timestamp||''))?{receivedAt:new Date(Math.min(Date.now(),Date.parse(info.Timestamp))).toISOString()}:{})};
+ return {type:'message',phone,id,text:typeof text==='string'?text.slice(0,12000):'',unsupported:!text||!!image,fromMe,...(image?{image}:{}),...(Number.isFinite(Date.parse(info.Timestamp||''))?{receivedAt:new Date(Math.min(Date.now(),Date.parse(info.Timestamp))).toISOString()}:{})};
 }
 module.exports={normalize};

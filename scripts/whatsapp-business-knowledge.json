@@ -26,5 +26,9 @@
   {
     "topic": "catalog",
     "body": "{\"plans\": [{\"code\": \"male-1m\", \"category\": \"Male\", \"duration\": \"1 Month\", \"label\": \"Male - 1 Month\", \"amount\": 2000}, {\"code\": \"male-3m\", \"category\": \"Male\", \"duration\": \"3 Months\", \"label\": \"Male - 3 Months\", \"amount\": 4699}, {\"code\": \"male-6m\", \"category\": \"Male\", \"duration\": \"6 Months\", \"label\": \"Male - 6 Months\", \"amount\": 6499}, {\"code\": \"male-1y\", \"category\": \"Male\", \"duration\": \"1 Year\", \"label\": \"Male - 1 Year\", \"amount\": 9991}, {\"code\": \"female-1m\", \"category\": \"Female\", \"duration\": \"1 Month\", \"label\": \"Female - 1 Month\", \"amount\": 1499}, {\"code\": \"female-3m\", \"category\": \"Female\", \"duration\": \"3 Months\", \"label\": \"Female - 3 Months\", \"amount\": 3999}, {\"code\": \"female-6m\", \"category\": \"Female\", \"duration\": \"6 Months\", \"label\": \"Female - 6 Months\", \"amount\": 5699}, {\"code\": \"female-1y\", \"category\": \"Female\", \"duration\": \"1 Year\", \"label\": \"Female - 1 Year\", \"amount\": 8999}, {\"code\": \"happy-1m\", \"category\": \"Happy Hours\", \"duration\": \"1 Month\", \"label\": \"Happy Hours - 1 Month (10 AM-4 PM)\", \"amount\": 1000}], \"payment\": {\"upi_id\": \"zenithfitness360@okicici\", \"gpay\": \"9272112745\", \"payee\": \"ZENITH FITNESS\"}}"
+  },
+  {
+    "topic": "welcome_services",
+    "body": "We offer *Strength Training, Cardio, Functional Training, Zumba, Yoga and Personal Training*.\n\nFollow us on Instagram:\nhttps://www.instagram.com/zenithfitness360\n\nCome for a *FREE one-day trial*, or pick a membership below. What would you like to do?"
   }
 ]

@@ -14,9 +14,13 @@ Evolution Go community activation is free (https://docs.evolutionfoundation.com.
 
 Approved information is published from `scripts/whatsapp-business-knowledge.json`. Prices, payment instructions and offers are never inferred. Membership flows collect a name, category and package, then send the payment QR, UPI ID and GPay number. Screenshots are image evidence for staff verification; they never create payments, admissions or renewals. The QR asset was generated from the owner-supplied UPI ID and independently decoded for verification; it reproduces the payment destination, not the attached decorative design.
 
-Trial booking collects a name, goal, date and arrival time. Customers may choose a future arrival from 6 AM to before 10 PM on Monday-Saturday, within today and the next two India calendar days. Sundays are excluded even though the gym is open. Saving a trial request confirms the arrival directly; no capacity or one-on-one PT commitment is invented. These flexible arrivals appear separately from the older fixed-slot trial bookings.
+Trial booking collects a name, date and arrival time; there is no fitness-goal questionnaire or SKIP step. Customers may choose a future arrival from 6 AM to before 10 PM on Monday-Saturday, within today and the next two India calendar days. Sundays are excluded even though the gym is open. Saving a trial request confirms the arrival directly; no capacity or one-on-one PT commitment is invented. These flexible arrivals appear separately from the older fixed-slot trial bookings.
 
 Callbacks, admission/renewal requests, payment proofs and trials notify Sonali and Rajvardhan. Complaints and unanswered questions alert only Rajvardhan and pause automated conversation after the acknowledgement. Staff use Resume automation in the portal to restart a paused chat. Staff alerts have stable dedupe keys and obey manual-send pacing, caps, connection and emergency-stop controls.
+
+An owner-approved team group can also receive saved trial schedules. Its separate durable outbox uses destination validation, a per-group sender lease and final stop/eligibility checks. Ambiguous sends are held for review. Incoming group chats remain ignored. Set `GROUP_ALERTS_ENABLED=true` only after configuring the exact group route.
+
+The greeting combines services, Instagram and menu options in one message. Turn bootstrap is fetched in one request, and an incoming webhook wakes a busy worker as soon as its current cycle ends, rather than waiting for fallback polling.
 
 Requests, flow state, staff routes and encrypted WhatsApp media metadata reuse the existing service-role-only `wa_events` journal; no schema migration or new public grants are required. The portal shows membership verification requests, trial arrivals and complaints. Mark handled is an operational status, not a financial transaction. Customer image bytes are downloaded from WhatsApp only while forwarding and are not uploaded to public storage.
 

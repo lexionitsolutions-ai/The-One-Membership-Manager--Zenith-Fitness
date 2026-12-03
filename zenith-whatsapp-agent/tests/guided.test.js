@@ -6,6 +6,7 @@ function fixture({info=information,saved=true}={}){
  const portal={call:async(op,args)=>{
   calls.push({op,args});
   if(op==='context')return {messages:[]};
+  if(op==='bootstrap')return {identity:{kind:'unknown'},approved:{information:info},messages:[],current:{state}};
   if(op==='tool')return args.name==='lookup_contact'?{kind:'unknown'}:args.name==='approved_info'?{information:info}:{saved:true};
   if(op==='business'){
    if(args.action==='flow')return {state};
@@ -22,6 +23,7 @@ function fixture({info=information,saved=true}={}){
 }
 test('menu offers buying, renewing and complaints, with no joining-enquiry or receptionist menu option',async()=>{
  const f=fixture(),r=await f.run('Hello');assert.match(r,/Buy a membership/);assert.match(r,/Renew a membership/);assert.match(r,/Register a complaint/);assert.doesNotMatch(r,/Joining enquiry|9\. Receptionist/);
+ assert.match(r,/Strength Training/);assert.match(r,/instagram.com\/zenithfitness360/);assert.ok(r.indexOf('instagram.com')<r.indexOf('*1*'));assert.ok(r.length<=1200);
  assert.match(await f.run('नमस्कार'),/स्वयंचलित/);assert.match(await f.run('नमस्ते'),/स्वचालित/);
  assert.ok(f.calls.every(c=>c.op!=='reserve-ai'));
 });
@@ -60,7 +62,7 @@ test('trial selection excludes Sunday and rejects ambiguous clocks and past/inva
 test('free trial is confirmed only after a valid selected arrival is saved',async()=>{
  const f=fixture(),now=Date.parse('2026-12-04T08:00:00+05:30');let seq=0;
  const run=body=>guidedReply({id:'j'+(++seq),lease_token:'lease',body,payload:{}},{call:(name,args)=>f.portal.call('tool',{name,args}),portal:f.portal,now});
- await run('8');await run('Test Customer');await run('Strength');await run('2');assert.match(await run('7 AM'),/trial is scheduled/);assert.ok(f.calls.some(c=>c.args?.kind==='trial'&&c.args.data.arrival_at==='2026-12-05T07:00:00+05:30'));
+ await run('8');const choices=await run('Test Customer');assert.doesNotMatch(choices,/Lovely|SKIP|work on/);assert.match(choices,/Pick a day/);await run('2');assert.match(await run('7 AM'),/trial is scheduled/);assert.ok(f.calls.some(c=>c.args?.kind==='trial'&&c.args.data.arrival_at==='2026-12-05T07:00:00+05:30'));
 });
 test('a newly generated guided reply can dispatch in the same cycle',async()=>{
  let sent=0;const inbound={id:'in',lease_token:'lease',body:'Hello',payload:{}};

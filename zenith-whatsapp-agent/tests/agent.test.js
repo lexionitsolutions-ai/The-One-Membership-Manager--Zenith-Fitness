@@ -6,6 +6,12 @@ test('config rejects missing secrets and public plaintext portal access',()=>{
  assert.equal(config({...base,ZENITH_PORTAL_URL:'http://host.docker.internal:3001',ALLOW_LOCAL_HTTP:'1'}).instanceName,'zenith-fitness');
  assert.equal(config({...base,AGENT_ENABLED:'false'}).agentAllowed,false);
 });
+test('an inbound webhook during a busy cycle wakes the worker without waiting for its poll timer',async()=>{
+ let release,polled=0;const gate=new Promise(resolve=>release=resolve);
+ const portal={call:async op=>{if(op==='poll'){polled++;if(polled===1)await gate;return {};}return {saved:true};}};
+ const w=worker({portal,evolution:{status:async()=>({connected:false})},config:{...config(base),agentAllowed:true},logger:{error(){throw Error('Worker failed');}}});
+ const first=w.tick();await new Promise(resolve=>setImmediate(resolve));w.wake();release();await first;await new Promise(resolve=>setImmediate(resolve));assert.equal(polled,2);
+});
 test('Evolution Go 0.7.3 adapter uses instance apikey, send/text and caller-supplied message ID',async()=>{
  const calls=[],e=new Evolution(config(base),async(url,opts)=>{calls.push({url,opts});return Response.json({id:'provider-id'});});
  assert.equal((await e.send({phone:'919999999999',body:'Hello',provider_id:'durable-id'})).id,'provider-id');

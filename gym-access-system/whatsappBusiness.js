@@ -19,7 +19,7 @@ function staffMessage(request,contact){
  const d=request.details,title={complaint:'🚨 COMPLAINT ALERT',question:'❓ STAFF ASSISTANCE',admission:'🆕 NEW ADMISSION REQUEST',renewal:'🔄 RENEWAL REQUEST',payment_proof:'🧾 PAYMENT PROOF — VERIFY',callback:'📞 CALLBACK REQUEST',trial:'🏋️ FREE TRIAL SCHEDULED'}[request.kind];
  return [`*ZENITH FITNESS | ${title}*`,`Name: ${request.customer_name||contact.name||'Not provided'}`,`WhatsApp: +${contact.phone}`,d.plan?`Plan: ${d.plan.label}\nAmount: ₹${d.plan.amount} (payment unverified)`:null,d.arrival_at?`Trial arrival: ${new Date(d.arrival_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST`:null,d.due_at?`Callback: ${new Date(d.due_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST`:null,d.goal?`Requirement: ${d.goal}`:null,d.message?`Customer: ${d.message}`:null,request.kind==='payment_proof'?'Screenshot is customer-supplied evidence. Verify receipt before recording admission/renewal.':null,`Reference: ${request.id}`].filter(Boolean).join('\n\n').slice(0,1900);
 }
-function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob}){
+function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob,groupDelivery}){
  const store=createBusinessStore({database,rows});
  return async function business(gym,b){
   const j=await activeJob(gym,b),s=await settings(gym);
@@ -28,7 +28,7 @@ function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob}){
   if(!c||c.opted_out||c.human_takeover||!s.production_approved&&!s.test_numbers.includes(c.phone))throw fail('Contact is not eligible');
   let flow=await store.flow(gym,c.id);if(Date.now()-Date.parse(flow.updated_at||0)>86400000)flow={};
   const saveFlow=value=>store.saveFlow(gym,c.id,value);
-  const image=safeImage(j.payload?.image)||safeImage(await store.image(gym,j,c));
+  const image=safeImage(j.payload?.image)||(j.payload?.unsupported?safeImage(await store.image(gym,j,c)):null);
   if(b.action==='flow')return {state:flow,name:c.name||null,image};
   if(b.action==='set-flow'){
    const value=b.state;if(!value||typeof value!=='object'||Array.isArray(value)||JSON.stringify(value).length>4000)throw fail('Invalid conversation state');
@@ -76,6 +76,7 @@ function createBusinessHandler({database,rows,settings,rpc,enqueue,activeJob}){
    if(!recipient){[recipient]=await database('wa_contacts',{method:'POST',merge:true,params:{on_conflict:'gym_id,phone'},body:{gym_id:gym,phone:route.phone}});}
    await enqueue(gym,recipient.id,'manual',staffMessage(saved,c),new Date().toISOString(),new Date(Date.now()+24*3600000).toISOString(),'staff-request:'+saved.id+':'+route.phone,{staff_request_id:saved.id,...(details.image?{media_source:details.image}:{})});
   }
+  if(kind==='trial'&&groupDelivery)await groupDelivery.enqueue(gym,saved,staffMessage(saved,c));
   if(name)await database('wa_contacts',{method:'PATCH',params:{gym_id:'eq.'+gym,id:'eq.'+c.id},body:{name}});
   if(['admission','renewal'].includes(kind))await saveFlow({stage:'payment',type:kind,name,request_id:saved.id,plan_code:details.plan.code});
   else if(kind==='payment_proof')await saveFlow({stage:'verification',name,request_id:details.parent_request_id});

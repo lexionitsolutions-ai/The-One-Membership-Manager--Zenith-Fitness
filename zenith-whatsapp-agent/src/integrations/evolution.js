@@ -27,6 +27,7 @@ class Evolution{
   const valid=match[1]==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):bytes[0]===255&&bytes[1]===216;
   if(!valid)throw Error('Invalid screenshot bytes');return {bytes,type:match[1]};
  }
+ async sendGroup(job){if(!/^\d+(?:-\d+)?@g\.us$/.test(job.group_jid))throw Error('Invalid group destination');const r=await this.call('/send/text',{method:'POST',body:{number:job.group_jid,text:job.body,id:job.id,delay:0,formatJid:false}});const d=r.data||r;if((d.Info?.ID||d.id||d.ID)!==job.id)throw Error('Unexpected group acknowledgement; review delivery');return {id:job.id};}
  async send(job){
   let response;
   if(job.payload?.payment_qr||job.payload?.media_source){

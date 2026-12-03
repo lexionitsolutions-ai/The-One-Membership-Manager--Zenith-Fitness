@@ -6,7 +6,7 @@ function server({config:c,portal,evolution,spool=new Spool(c.inboxDir)}){const w
  if(!equal(req.url.slice('/webhooks/evolution/'.length),c.webhookToken)){res.writeHead(401);res.end('{}');return;}
  try{let text='';for await(const chunk of req){text+=chunk;if(Buffer.byteLength(text)>262144){res.writeHead(413);res.end('{}');return;}}
   const event=normalize(JSON.parse(text));
-  if(event.type==='message'||event.type==='receipt'){await spool.put(event);await spool.drain(portal).catch(()=>{});void work.tick();}
+  if(event.type==='message'||event.type==='receipt'){await spool.put(event);await spool.drain(portal).catch(()=>{});work.wake();}
   res.writeHead(200);res.end('{"accepted":true}');
  }catch{res.writeHead(503);res.end('{"error":"Event not persisted; retry"}');}
  });return {app,work};}

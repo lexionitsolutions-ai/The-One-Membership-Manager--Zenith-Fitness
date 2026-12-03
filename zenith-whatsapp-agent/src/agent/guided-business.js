@@ -1,7 +1,7 @@
 // Deterministic conversations; business facts and plan amounts come from approved backend records.
 const {callbackTime,language}=require('./guided');
 const menus={
- en:"*Welcome to Zenith Fitness* 💙\nI'm your automated fitness assistant. How can I help today?\n\n*1* Membership packages\n*2* Gym timings\n*3* Location & directions\n*4* Facilities\n*5* Personal training\n*6* Buy a membership\n*7* Renew a membership\n*8* Book your FREE one-day trial\n*9* Request a callback\n*10* Register a complaint\n\nReply with a number or tell me what you need. Send *MENU* to start again or *STOP* to stop automated messages.",
+ en:"*Hey! Welcome to Zenith Fitness* 💙\nI'm Zenith's automated assistant. Good to have you here!\n\n*1* Membership packages\n*2* Gym timings\n*3* Location & directions\n*4* Facilities\n*5* Personal training\n*6* Buy a membership\n*7* Renew a membership\n*8* Book your FREE one-day trial\n*9* Request a callback\n*10* Register a complaint\n\nReply with a number or tell me what you need. Send *MENU* to start again or *STOP* to stop automated messages.",
  mr:"*Zenith Fitness मध्ये स्वागत आहे!* 💙\nमी तुमचा स्वयंचलित फिटनेस सहाय्यक आहे. तुम्हाला कशी मदत करू?\n\n*1* मेंबरशिप पॅकेजेस\n*2* जिमची वेळ\n*3* पत्ता व दिशानिर्देश\n*4* सुविधा\n*5* पर्सनल ट्रेनिंग\n*6* नवीन मेंबरशिप घ्या\n*7* मेंबरशिप रिन्यू करा\n*8* FREE एक दिवसाचा ट्रायल बुक करा\n*9* कॉलबॅकची विनंती\n*10* तक्रार नोंदवा\n\nपुन्हा सुरू करण्यासाठी *MENU*, संदेश बंद करण्यासाठी *STOP* पाठवा.",
  hi:"*Zenith Fitness में आपका स्वागत है!* 💙\nमैं आपका स्वचालित फिटनेस सहायक हूँ। मैं आपकी कैसे मदद करूँ?\n\n*1* मेंबरशिप पैकेज\n*2* जिम का समय\n*3* पता और रास्ता\n*4* सुविधाएँ\n*5* पर्सनल ट्रेनिंग\n*6* नई मेंबरशिप लें\n*7* मेंबरशिप रिन्यू करें\n*8* FREE एक दिन का ट्रायल बुक करें\n*9* कॉलबैक का अनुरोध\n*10* शिकायत दर्ज करें\n\nफिर से शुरू करने के लिए *MENU*, संदेश बंद करने के लिए *STOP* भेजें।"
 };
@@ -9,12 +9,13 @@ const indiaDay=time=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',ye
 function trialDays(now){return [0,1,2].map(n=>indiaDay(now+n*86400000)).filter(day=>new Date(day+'T12:00:00+05:30').getUTCDay()!==0&&Date.parse(day+'T22:00:00+05:30')>now);}
 function clockTime(text){const m=text.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);if(!m)return null;let h=Number(m[1]),min=Number(m[2]||0);if(min>59)return null;if(m[3]){if(h<1||h>12)return null;h=h%12+(m[3].toLowerCase()==='pm'?12:0);}else if(!m[2]||h>23)return null;return `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;}
 async function guidedReply(job,{call,portal,now=Date.now()}){
- const text=job.body.trim(),identity=await call('lookup_contact',{}),approved=await call('approved_info',{});
+ const text=job.body.trim(),initial=await portal.call('bootstrap',{job_id:job.id,lease:job.lease_token}),approved=initial.approved;
  if(!approved.information?.length){await call('handover',{reason:'Approved business information is not available'});return null;}
- const context=await portal.call('context',{job_id:job.id,lease:job.lease_token}),lang=language(text,context.messages||[]);
+ const lang=language(text,initial.messages||[]);
  const business=(action,args={})=>portal.call('business',{job_id:job.id,lease:job.lease_token,action,...args});
- const current=await business('flow');let flow=current.state||{};if(current.image)job={...job,payload:{...job.payload,image:current.image}};
+ const current=initial.current;let flow=current.state||{};if(current.image)job={...job,payload:{...job.payload,image:current.image}};
  const save=state=>business('set-flow',{state}),info=topic=>approved.information.find(x=>x.topic===topic)?.information;
+ const trialChoices=(days,name='')=>`${name?'Great, '+name+'! ':''}Come try Zenith with a *FREE one-day trial* 💙\n\nPick a day:\n`+days.map((day,i)=>`*${i+1}* ${new Date(day+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}`).join('\n')+'\n\nChoose an arrival between *6 AM and before 10 PM*. Trials run Monday–Saturday; no Sunday trials.';
  let catalog;try{catalog=JSON.parse(info('catalog')||'null');}catch{catalog=null;}
  const request=async(kind,data={})=>{const r=await business('request',{kind,data});if(!r.saved)throw Error('Request was not saved');return r;};
  const staff=async(kind='question')=>{await request(kind);return "Thank you for sharing this. I've saved your message for our team, and Rajvardhan will guide you if needed. 💙\n\nI'll leave this conversation for staff to review.";};
@@ -22,7 +23,7 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  if(/^(?:not interested(?: in (?:joining|rejoining))?|no thanks|नको|इच्छुक नाही|दिलचस्पी नहीं)[.!\s]*$/iu.test(text)){await call('not_interested',{reason:text});return "Thank you for letting us know. We've stopped this sales follow-up. You're welcome to message us whenever you need help. 💙";}
  if(/^yes follow ups[.!\s]*$/i.test(text)){const r=await call('record_consent',{evidence:text});return r.saved?'Your permission for future follow-ups is saved. Reply *STOP* at any time.':'Your permission could not be saved. Please try again.';}
  if(/trial/i.test(text)&&/sunday/i.test(text))return 'The gym is open on Sundays, but trainers are off, so we schedule free trials *Monday–Saturday*. Reply *8* and we’ll find a suitable arrival time for you. 💙';
- if(/^(?:menu|start|hi|hello|hey|help|नमस्कार|नमस्ते|marathi|hindi|english)[!.,\s]*$/iu.test(text)){if(flow.stage==='paused')return null;await save({});return menus[lang];}
+ if(/^(?:menu|start|hi|hello|hey|help|नमस्कार|नमस्ते|marathi|hindi|english)[!.,\s]*$/iu.test(text)){if(flow.stage==='paused')return null;await save({});const menu=menus[lang],split=menu.indexOf('*1*');return (menu.slice(0,split)+(info('welcome_services')?info('welcome_services')+'\n\n':'')+menu.slice(split)).slice(0,1200);}
  if(flow.stage==='paused')return null;
  if(!flow.stage&&/\bcomplain(?:t)?\b|तक्रार|शिकायत/iu.test(text)&&text.length>35){await request('complaint');return 'Thank you for telling us. Your complaint is saved, and an alert is being sent to *Rajvardhan* for a personal review. We’ll leave this conversation for him. 💙';}
  if(/\b(human|receptionist|real person|speak to staff|refund|dispute|injury|medical|pain|discount)\b|माणसाशी|इंसान|दुखापत|सवलत/iu.test(text))return staff();
@@ -32,14 +33,13 @@ async function guidedReply(job,{call,portal,now=Date.now()}){
  for(const [pattern,topic] of topics)if(pattern.test(text)&&!flow.stage)return info(topic)?info(topic)+cta:staff();
  if(flow.stage==='name'){
   const name=text.replace(/^(?:my name is|i am|name\s*:)\s*/i,'').replace(/[\r\n*]/g,' ').trim();if(name.length<2||name.length>150||/^\d+$/.test(name))return 'Please share your full name so we can save your request correctly. 💙';
-  flow={...flow,name,stage:flow.type==='trial'?'goal':flow.type==='callback'?'callback':'category'};await save(flow);
-  if(flow.type==='trial')return `Lovely to meet you, ${name}! 💙 What would you like to work on—fitness, strength, weight management, or something else? You can also reply *SKIP*.`;
+  if(flow.type==='trial'){const days=trialDays(now);await save({...flow,name,stage:'trial_date',days});return trialChoices(days,name);}
+  flow={...flow,name,stage:flow.type==='callback'?'callback':'category'};await save(flow);
   if(flow.type==='callback')return 'Of course! When would you like our team to call?\n\nSend *NOW*, or use *Callback: YYYY-MM-DD HH:MM* (India time).';
   return 'Which membership would you like to explore?\n\n*1* Male membership\n*2* Female membership\n*3* Female Happy Hours (10 AM–4 PM)';
  }
  if(flow.stage==='goal'){
-  const days=trialDays(now);if(!days.length)return staff();await save({...flow,goal:/^skip$/i.test(text)?'':text.slice(0,500),stage:'trial_date',days});
-  return '*Let’s book your FREE one-day trial!* 🏋️\n\nChoose a day:\n'+days.map((day,i)=>`*${i+1}* ${new Date(day+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}`).join('\n')+'\n\nPick any arrival time between *6 AM and 10 PM*. Trials are unavailable on Sundays because trainers are off; the gym remains open.';
+  const days=trialDays(now);if(!days.length)return staff();await save({...flow,goal:'',stage:'trial_date',days});return trialChoices(days,flow.name);
  }
  if(flow.stage==='trial_date'){
   const day=flow.days?.[Number(text)-1]||(trialDays(now).includes(text)?text:null);if(!day||!trialDays(now).includes(day))return 'Please choose one of the displayed dates. Sundays are unavailable for trials. Send *MENU* to restart if the dates have changed.';
